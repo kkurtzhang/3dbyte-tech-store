@@ -2,9 +2,9 @@ name: ci
 
 on:
   pull_request:
-    branches: [main, staging]
+    branches: [main, staging, release/commerce-only]
   push:
-    branches: [main, staging]
+    branches: [main, staging, release/commerce-only]
 
 permissions:
   contents: read
@@ -166,7 +166,8 @@ jobs:
 
   e2e-smoke:
     name: e2e-smoke
-    runs-on: ubuntu-latest
+    # Playwright 1.58 supports Chromium dependencies on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     env:
       NEXT_PUBLIC_SITE_URL: http://localhost:3001
       NEXT_PUBLIC_MEDUSA_BACKEND_URL: https://api.staging.3dbytetech.com.au
@@ -197,7 +198,16 @@ jobs:
       - name: Test support notification reconciliation with synthetic data
         run: pnpm exec playwright test --config apps/backend/integration-tests/admin/delivery.playwright.config.cjs
       - name: Run browser smoke against the PR storefront
-        run: pnpm exec playwright test tests/e2e/homepage.spec.ts tests/e2e/assistant-product-actions.spec.ts tests/e2e/assistant-combined-consent.spec.ts tests/e2e/assistant-final-sources.spec.ts
+        env:
+          NEXT_PUBLIC_MEDUSA_BACKEND_URL: http://127.0.0.1:9031
+          MEDUSA_SERVER_BACKEND_URL: http://127.0.0.1:9031
+          COMMERCE_CI_FIXTURE: "1"
+        run: |
+          node tests/fixtures/commerce-medusa.mjs &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+          curl --retry 5 --retry-connrefused --fail --silent http://127.0.0.1:9031/health
+          pnpm exec playwright test tests/e2e/homepage.spec.ts tests/e2e/commerce-only.spec.ts
 
   security-scan:
     name: security-scan
