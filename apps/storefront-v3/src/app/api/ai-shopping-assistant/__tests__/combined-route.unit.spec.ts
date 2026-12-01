@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import type { MockLanguageModelV3 as Model } from "ai/test";
-import { POST } from "../route";
+import { POST } from "../assistant-handler";
 
 let mockModel: Model;
 jest.mock("@ai-sdk/openai", () => ({

@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { POST } from "../support-ticket/route";
+import { POST } from "../support-ticket/assistant-handler";
 import {
   getSupportSession,
   withSupportSession,

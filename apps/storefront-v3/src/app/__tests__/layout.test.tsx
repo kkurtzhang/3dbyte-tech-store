@@ -81,7 +81,7 @@ describe("RootLayout", () => {
       expect(screen.getByText("ready")).toBeInTheDocument()
     })
 
-    expect(screen.getByTestId("lazy-shopping-assistant")).toBeInTheDocument()
+    expect(screen.queryByTestId("lazy-shopping-assistant")).not.toBeInTheDocument()
     expect(screen.getByTestId("offline-status-banner")).toBeInTheDocument()
 
     consoleErrorSpy.mockRestore()

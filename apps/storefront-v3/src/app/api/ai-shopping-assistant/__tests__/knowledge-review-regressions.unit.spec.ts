@@ -3,7 +3,7 @@ import type { MockLanguageModelV3 as Model } from "ai/test"
 import observed from "../__fixtures__/observed-knowledge-answers.json"
 import customerObserved from "../__fixtures__/observed-answer-repetition.json"
 import { KNOWLEDGE_ANSWER_POLICY_VERSION } from "../knowledge-answer-intent"
-import { POST } from "../route"
+import { POST } from "../assistant-handler"
 import { ComparisonBudget } from "../comparison-budget"
 import { runComparisonTurn } from "../comparison-context"
 

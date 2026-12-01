@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import type { MockLanguageModelV3 as Model } from "ai/test"
 import observed from "../__fixtures__/observed-knowledge-answers.json"
-import { POST } from "../route"
+import { POST } from "../assistant-handler"
 
 let mockModel: Model
 const mockTraceOutput = jest.fn()
