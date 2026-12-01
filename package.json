@@ -156,7 +156,7 @@
       "koa-body@6.0.1": "patches/koa-body@6.0.1.patch"
     },
     "packageExtensions": {
-      "next@16.4.1": {
+      "next@16.4.5": {
         "peerDependencies": {
           "@types/react": "*",
           "@types/react-dom": "*"
