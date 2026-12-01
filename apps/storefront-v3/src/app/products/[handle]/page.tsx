@@ -34,6 +34,7 @@ export async function generateMetadata({
   return {
     title: product.title,
     description: product.description,
+    alternates: { canonical: `/products/${encodeURIComponent(handle)}` },
     openGraph: {
       title: product.title,
       description: product.description || undefined,

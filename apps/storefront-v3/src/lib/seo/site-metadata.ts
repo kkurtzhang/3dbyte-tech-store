@@ -71,9 +71,6 @@ export function buildRootMetadata(
       default: DEFAULT_TITLE,
     },
     description: DEFAULT_DESCRIPTION,
-    alternates: {
-      canonical: "/",
-    },
     icons: {
       icon: [
         { url: "/favicons/favicon.ico", sizes: "any" },

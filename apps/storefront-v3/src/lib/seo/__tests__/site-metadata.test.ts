@@ -71,6 +71,7 @@ describe("site metadata", () => {
         ],
       })
     )
+    expect(metadata.alternates?.canonical).toBeUndefined()
     expect(metadata.manifest).toBe("/favicons/site.webmanifest")
     expect(metadata.robots).toEqual(buildRobotsDirective(getSiteUrl({
       NEXT_PUBLIC_SITE_URL: "https://store.staging.3dbytetech.com.au/",

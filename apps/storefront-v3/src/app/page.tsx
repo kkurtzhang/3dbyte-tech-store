@@ -31,6 +31,8 @@ import type {
   HomepageSupportStrip,
 } from "@/lib/strapi/types"
 
+export const metadata = { alternates: { canonical: "/" } }
+
 export const dynamic = "force-dynamic"
 
 interface Product {

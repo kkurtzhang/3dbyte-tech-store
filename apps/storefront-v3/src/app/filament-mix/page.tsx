@@ -8,6 +8,7 @@ import { FilamentMixPicker } from "@/features/filament/components/filament-mix-p
 
 export const metadata: Metadata = {
   title: "Mix & Match Filament",
+  alternates: { canonical: "/filament-mix" },
   description: "Choose your filament colours and unlock automatic bulk pricing.",
 }
 
