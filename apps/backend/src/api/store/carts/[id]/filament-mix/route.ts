@@ -55,8 +55,12 @@ export async function POST(req: MedusaStoreRequest<z.infer<typeof FilamentMixSch
 
   // One native workflow checks inventory and prices before adding the selection.
   const lineItems = items.map(item => {
-    const prices = eligible.get(item.variant_id)?.prices
-    const regularPrice = prices?.find(price => price.currency_code === "aud") ?? prices?.[0]
+    // The product_variant graph projects linked prices not declared on ProductVariant.
+    const variant = eligible.get(item.variant_id)
+    const projectedVariant = variant as typeof variant & {
+      prices?: Array<{ amount: number; currency_code: string }>
+    }
+    const regularPrice = projectedVariant?.prices?.find(price => price.currency_code === cart.currency_code)
     return {
       ...item,
       metadata: typeof regularPrice?.amount === "number" ? { regular_unit_price: regularPrice.amount } : {},
