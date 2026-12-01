@@ -8,6 +8,8 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { IPromotionModuleService } from "@medusajs/framework/types";
+import prepareFilamentBulkPromotions from "../../src/scripts/prepare-filament-bulk-promotions";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import {
   createApiKeysWorkflow,
@@ -39,6 +41,11 @@ if (enabled) {
     );
   const fixture = mkdtempSync(path.join(tmpdir(), "medusa215-http-"));
   mkdirSync(path.join(fixture, "src/links"), { recursive: true });
+  mkdirSync(path.join(fixture, "src/workflows/hooks"), { recursive: true });
+  symlinkSync(
+    path.join(backend, "src/workflows/hooks/filament-bulk-promotions.ts"),
+    path.join(fixture, "src/workflows/hooks/filament-bulk-promotions.ts"),
+  );
   for (const name of ["api", "modules"])
     symlinkSync(
       path.join(backend, "src", name),
@@ -79,6 +86,97 @@ module.exports = defineConfig({
     dbName: `contract215_fixture_${process.pid}`,
     testSuite: ({ api, getContainer, dbConnection }) => {
       jest.setTimeout(180000);
+      it("reprices eligible mixed rolls through cart adds and removals", async () => {
+        const container = getContainer();
+        const { result: [channel] } = await createSalesChannelsWorkflow(container).run({
+          input: { salesChannelsData: [{ name: "Synthetic filament channel" }] },
+        });
+        const { result: [key] } = await createApiKeysWorkflow(container).run({
+          input: { api_keys: [{ title: "Synthetic filament key", type: "publishable", created_by: "fixture" }] },
+        });
+        await linkSalesChannelsToApiKeyWorkflow(container).run({ input: { id: key.id, add: [channel.id] } });
+        const headers = { "x-publishable-api-key": key.token };
+        const { result: [region] } = await createRegionsWorkflow(container).run({
+          input: { regions: [{ name: "Synthetic AU", currency_code: "aud", countries: ["au"] }] },
+        });
+        const { result: products } = await createProductsWorkflow(container).run({
+          input: { products: ["PLA", "PETG", "Accessory", "Unavailable PLA"].map(title => ({
+            title,
+            status: "published",
+            discountable: true,
+            sales_channels: [{ id: channel.id }],
+            options: [{ title: "Colour", values: ["Black"] }],
+            variants: [{ title: "Black", options: { Colour: "Black" }, manage_inventory: title === "Unavailable PLA",
+              prices: [{ currency_code: "aud", amount: 20 }] }],
+          })) },
+        });
+        const [a, b, accessory, unavailable] = products.map(product => product.variants![0].id);
+        const configKeys = ["FILAMENT_BULK_CATALOG", "FILAMENT_BULK_5_PERCENT", "FILAMENT_BULK_10_PERCENT"] as const;
+        const previous = configKeys.map(key => process.env[key]);
+        process.env.FILAMENT_BULK_CATALOG = JSON.stringify({ [products[0].id]: [a], [products[1].id]: [b], [products[3].id]: [unavailable] });
+        process.env.FILAMENT_BULK_5_PERCENT = "10";
+        process.env.FILAMENT_BULK_10_PERCENT = "20";
+        try {
+          await prepareFilamentBulkPromotions({ container, args: [] });
+          const offerUrl = "/store/filament-bulk";
+          expect((await api.get(offerUrl, { headers })).data.offer).toBeNull();
+          const promotions = container.resolve<IPromotionModuleService>(Modules.PROMOTION);
+          const drafts = await promotions.listPromotions({ code: ["FILAMENT-MIX-5", "FILAMENT-MIX-10"] });
+          await promotions.updatePromotions({ id: drafts[0].id, status: "active" });
+          expect((await api.get(offerUrl, { headers })).data.offer).toBeNull();
+          await promotions.updatePromotions({ id: drafts[1].id, status: "active" });
+          const catalogueResponse = await api.get("/store/products", {
+            headers, params: { id: products.slice(0, 2).map(product => product.id), region_id: region.id,
+              fields: "id,title,*variants,*variants.calculated_price,+variants.inventory_quantity,+variants.manage_inventory,*variants.preorder_variant" },
+          });
+          expect(catalogueResponse.data.products).toHaveLength(2);
+          expect(catalogueResponse.data.products[0].variants[0]).toEqual(expect.objectContaining({
+            title: "Black", calculated_price: expect.objectContaining({ calculated_amount: 20 }),
+          }));
+          expect((await api.get(offerUrl, { headers })).data.offer.tiers).toEqual([
+            { minimum: 5, discount_percent: 10 }, { minimum: 10, discount_percent: 20 },
+          ]);
+          const { data } = await api.post("/store/carts", { region_id: region.id, sales_channel_id: channel.id }, { headers });
+          const cart = `/store/carts/${data.cart.id}`;
+          const getCart = async () => (await api.get(cart, { headers, params: { fields: "+discount_total,+total,*promotions,*items" } })).data.cart;
+          const add = (id: string, quantity: number) => api.post(`${cart}/line-items-priced`, { variant_id: id, quantity }, { headers });
+          await add(a, 3);
+          await add(b, 1);
+          await add(accessory, 1);
+          expect((await getCart()).discount_total).toBe(0);
+          await add(b, 1);
+          expect((await getCart()).discount_total).toBe(10);
+
+          await expect(api.post(`${cart}/filament-mix`, { items: [
+            { variant_id: a, quantity: 3 }, { variant_id: accessory, quantity: 2 },
+          ] }, { headers })).rejects.toMatchObject({ response: { status: 400 } });
+          await expect(api.post(`${cart}/filament-mix`, { items: [
+            { variant_id: a, quantity: 3 }, { variant_id: unavailable, quantity: 1 },
+          ] }, { headers })).rejects.toMatchObject({ response: { status: 400 } });
+          const unchanged = await getCart();
+          expect(unchanged.discount_total).toBe(10);
+          expect(unchanged.items.find((item: { variant_id: string }) => item.variant_id === a).quantity).toBe(3);
+          await api.post(`${cart}/filament-mix`, { items: [
+            { variant_id: a, quantity: 3 }, { variant_id: b, quantity: 2 },
+          ] }, { headers });
+          const bulk = await getCart();
+          expect(bulk.items).toHaveLength(3);
+          expect(bulk.discount_total).toBe(40);
+          expect(bulk.total).toBe(180);
+          const line = bulk.items.find((item: { variant_id: string }) => item.variant_id === b);
+          await api.post(`${cart}/line-items/${line.id}`, { quantity: 3 }, { headers });
+          expect((await getCart()).discount_total).toBe(18);
+          const aLine = bulk.items.find((item: { variant_id: string }) => item.variant_id === a);
+          await api.delete(`${cart}/line-items/${aLine.id}`, { headers });
+          expect((await getCart()).discount_total).toBe(0);
+        } finally {
+          configKeys.forEach((key, index) => {
+            if (previous[index] === undefined) delete process.env[key];
+            else process.env[key] = previous[index];
+          });
+        }
+      });
+
       it("migrates disposable data and returns supported product/cart contracts", async () => {
         const container = getContainer();
         const { result: channels } = await createSalesChannelsWorkflow(

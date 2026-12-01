@@ -10,6 +10,8 @@ import { useSavedItems } from "@/context/saved-items-context";
 import { CartItem } from "./cart-item";
 import { CartNotices } from "./cart-notices";
 import { BundleCartGroup } from "./bundle-cart-group";
+import { FilamentCartProgress } from "@/features/filament/components/filament-cart-progress";
+import type { FilamentBulkOffer } from "@3dbyte-tech-store/shared-types";
 import { CartPromotionForm } from "./cart-promotion-form";
 import { buildCartDisplayGroups, getCartDisplayItemCount } from "../lib/bundle-groups";
 import { resolveCartItemsSubtotalInclTax } from "../lib/cart-totals";
@@ -22,7 +24,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-export function CartTemplate() {
+export function CartTemplate({ filamentOffer }: { filamentOffer?: FilamentBulkOffer | null } = {}) {
   const { cart, isLoading } = useCart();
   const { savedItems } = useSavedItems();
 
@@ -182,6 +184,7 @@ export function CartTemplate() {
           </h1>
         </div>
 
+        {filamentOffer && <FilamentCartProgress cart={cart} offer={filamentOffer} />}
         <div className="rounded-lg border bg-card">
           <div className="divide-y p-1">
             {cartDisplayGroups.map((group) =>

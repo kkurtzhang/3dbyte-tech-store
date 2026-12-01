@@ -1,0 +1,67 @@
+import type { MedusaResponse, MedusaStoreRequest } from "@medusajs/framework/http"
+import type { ICartModuleService, IPromotionModuleService } from "@medusajs/framework/types"
+import { Modules } from "@medusajs/framework/utils"
+import { z } from "@medusajs/framework/zod"
+import { addToCartWorkflow } from "@medusajs/medusa/core-flows"
+import { getActiveFilamentTiers } from "../../../../../lib/filament-bulk/offer"
+import { readFilamentBulkConfig } from "../../../../../lib/filament-bulk/pricing"
+
+export const FilamentMixSchema = z.object({
+  items: z.array(z.object({
+    variant_id: z.string().regex(/^variant_[\w-]+$/).max(128),
+    quantity: z.number().int().min(1).max(100),
+  }).strict()).min(1).max(100),
+}).strict().refine(({ items }) => new Set(items.map(item => item.variant_id)).size === items.length, {
+  message: "Include each filament option only once.",
+})
+
+export async function POST(req: MedusaStoreRequest<z.infer<typeof FilamentMixSchema>>, res: MedusaResponse) {
+  const config = readFilamentBulkConfig()
+  if (!config || !await getActiveFilamentTiers(req.scope.resolve<IPromotionModuleService>(Modules.PROMOTION))) return res.status(404).json({ message: "Mix & Match is unavailable." })
+
+  const { items } = req.validatedBody
+  if (items.some(item => !config.variantProducts.has(item.variant_id))) {
+    return res.status(400).json({ message: "One or more rolls are not eligible." })
+  }
+
+  const query = req.scope.resolve("query")
+  const cartService = req.scope.resolve<ICartModuleService>(Modules.CART)
+  const cart = await cartService.retrieveCart(req.params.id)
+  const salesChannel = cart.sales_channel_id
+  const channels = req.publishable_key_context?.sales_channel_ids ?? []
+  const actor = (req as { auth_context?: { actor_id?: string } }).auth_context?.actor_id
+  if (!salesChannel || !channels.includes(salesChannel) || (cart.customer_id && cart.customer_id !== actor)) {
+    return res.status(404).json({ message: "Cart not found." })
+  }
+  if (cart.currency_code !== "aud" || cart.completed_at) {
+    return res.status(400).json({ message: "Mix & Match is available for open Australian carts." })
+  }
+
+  const { data: variants } = await query.graph({
+    entity: "product_variant",
+    fields: ["id", "product.id", "product.status", "product.discountable", "product.sales_channels.id", "preorder_variant.status", "prices.amount", "prices.currency_code"],
+    filters: { id: items.map(item => item.variant_id) },
+  })
+  const eligible = new Map(variants.filter(variant =>
+    variant.product?.status === "published" &&
+    variant.product.discountable === true &&
+    config.variantProducts.get(variant.id) === variant.product.id &&
+    variant.product.sales_channels?.some(channel => channel?.id === salesChannel) &&
+    variant.preorder_variant?.status !== "enabled"
+  ).map(variant => [variant.id, variant] as const))
+  if (items.some(item => !eligible.has(item.variant_id))) {
+    return res.status(400).json({ message: "One or more selected rolls are no longer available." })
+  }
+
+  // One native workflow checks inventory and prices before adding the selection.
+  const lineItems = items.map(item => {
+    const prices = eligible.get(item.variant_id)?.prices
+    const regularPrice = prices?.find(price => price.currency_code === "aud") ?? prices?.[0]
+    return {
+      ...item,
+      metadata: typeof regularPrice?.amount === "number" ? { regular_unit_price: regularPrice.amount } : {},
+    }
+  })
+  await addToCartWorkflow(req.scope).run({ input: { cart_id: cart.id, items: lineItems } })
+  return res.json({ added: true })
+}

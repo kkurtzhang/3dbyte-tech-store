@@ -2,7 +2,7 @@ name: ci
 
 on:
   pull_request:
-    branches: [main, staging, release/commerce-only]
+    branches: [main, staging, release/commerce-only, feat/commerce-only-launch]
   push:
     branches: [main, staging, release/commerce-only]
 
@@ -78,6 +78,7 @@ jobs:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 127.0.0.1:55489:5432
+          - 127.0.0.1:65442:5432
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
@@ -112,6 +113,18 @@ jobs:
           CONSENT_TEST_REDIS_URL: redis://127.0.0.1:6399
           REDIS_URL: redis://127.0.0.1:6399
         run: pnpm --filter=@3dbyte-tech-store/backend test:unit
+      - name: Test filament volume pricing against disposable Medusa
+        env:
+          MEDUSA215_CONTRACT_FIXTURE: "1"
+          MEDUSA215_LOOPBACK_GUARD: "1"
+          DB_HOST: localhost
+          DB_PORT: "65442"
+          DB_USERNAME: postgres
+          DB_PASSWORD: contract-fixture-only
+        run: |
+          export TMPDIR="$(realpath "$GITHUB_WORKSPACE/../..")/tmp/filament-$GITHUB_RUN_ID"
+          mkdir -p "$TMPDIR"
+          pnpm --filter=@3dbyte-tech-store/backend test:integration:http medusa215-contracts-http
       - name: Test shared runtime packages
         run: |
           pnpm --filter=@3dbyte-tech-store/observability test

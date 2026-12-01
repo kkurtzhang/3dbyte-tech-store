@@ -155,7 +155,7 @@ export const addPreorderPricedItemToCartWorkflow = createWorkflow(
     const matchingLineItem = transform(
       {
         cart: carts[0],
-        item: input.item,
+        item: items[0],
       },
       (data) => {
         return findMatchingCartLineItem(

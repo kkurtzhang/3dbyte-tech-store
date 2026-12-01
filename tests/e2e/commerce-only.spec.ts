@@ -18,3 +18,16 @@ test("commerce routes remain reachable without exposing the shopping assistant",
     expect((await request.post(path, { data: {} })).status(), path).toBe(404)
   }
 })
+
+test("filament picker combines colours from different products", async ({ page }) => {
+  test.skip(process.env.COMMERCE_CI_FIXTURE !== "1", "Uses the synthetic commerce catalogue")
+  await page.goto("/bundles")
+  await page.getByRole("link", { name: /mix & match filament/i }).click()
+  await expect(page.getByRole("heading", { name: "Mix & Match Filament" })).toBeVisible()
+  await expect(page.getByLabel("Discount tiers")).toContainText("5+ rolls")
+  await expect(page.getByLabel("Discount tiers")).toContainText("10+ rolls")
+  await page.getByRole("spinbutton", { name: "CI PLA Black quantity" }).fill("3")
+  await page.getByRole("spinbutton", { name: "CI PETG Blue quantity" }).fill("2")
+  await expect(page.getByText("5 rolls selected")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Add mix to cart" })).toBeEnabled()
+})

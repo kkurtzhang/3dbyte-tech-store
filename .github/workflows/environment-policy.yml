@@ -2,7 +2,7 @@ name: environment-policy
 
 on:
   pull_request:
-    branches: [main, staging, release/commerce-only]
+    branches: [main, staging, release/commerce-only, feat/commerce-only-launch]
   push:
     branches: [main, staging, release/commerce-only, build/containerize-monorepo]
 

@@ -1,0 +1,82 @@
+"use client"
+
+import { useRef, useState } from "react"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { useCart } from "@/context/cart-context"
+import { formatCustomerPrice } from "@/lib/pricing/customer-pricing"
+import type { FilamentBulkOffer } from "@3dbyte-tech-store/shared-types"
+
+type Option = { id: string; title: string; regularPrice: number; max: number }
+type Group = { id: string; title: string; options: Option[] }
+
+export function FilamentMixPicker({ groups, tiers }: { groups: Group[]; tiers: FilamentBulkOffer["tiers"] }) {
+  const { addFilamentMix } = useCart()
+  const [quantities, setQuantities] = useState<Record<string, number>>({})
+  const [status, setStatus] = useState<"idle" | "adding" | "added" | "error">("idle")
+  const submitting = useRef(false)
+  const items = Object.entries(quantities).filter(([, quantity]) => quantity > 0)
+  const count = items.reduce((sum, [, quantity]) => sum + quantity, 0)
+
+  function setQuantity(option: Option, value: number) {
+    setQuantities(current => ({ ...current, [option.id]: Math.max(0, Math.min(Math.trunc(value || 0), option.max)) }))
+    setStatus("idle")
+  }
+
+  async function add() {
+    if (submitting.current || items.length === 0) return
+    submitting.current = true
+    setStatus("adding")
+    try {
+      await addFilamentMix(items.map(([variant_id, quantity]) => ({ variant_id, quantity })))
+      setQuantities({})
+      setStatus("added")
+    } catch {
+      setStatus("error")
+    } finally {
+      submitting.current = false
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <ul aria-label="Discount tiers" className="flex flex-wrap gap-3">
+        {tiers.map(tier => (
+          <li key={tier.minimum} className="rounded-lg border bg-muted/30 px-4 py-3">
+            <strong>{tier.minimum}+ rolls</strong><span className="ml-2">{tier.discount_percent}% off</span>
+          </li>
+        ))}
+      </ul>
+      {groups.map(group => (
+        <fieldset key={group.id} className="space-y-3 rounded-lg border p-4">
+          <legend className="px-2 text-lg font-semibold">{group.title}</legend>
+          {group.options.map(option => (
+            <div key={option.id} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 last:border-0">
+              <div>
+                <label htmlFor={option.id} className="block font-medium">{option.title}</label>
+                <p className="text-sm text-muted-foreground">{formatCustomerPrice(option.regularPrice, "AUD")} regular price</p>
+              </div>
+              {option.max > 0 ? (
+                <div className="flex items-center gap-1">
+                  <Button type="button" variant="outline" size="icon" aria-label={`Remove one ${group.title} ${option.title}`} disabled={status === "adding" || !quantities[option.id]} onClick={() => setQuantity(option, (quantities[option.id] ?? 0) - 1)}>−</Button>
+                  <input id={option.id} aria-label={`${group.title} ${option.title} quantity`} type="number" inputMode="numeric" min={0} max={option.max} step={1} value={quantities[option.id] ?? 0} disabled={status === "adding"} onChange={event => setQuantity(option, Number(event.target.value))} className="w-14 rounded border bg-background p-2 text-center text-base" />
+                  <Button type="button" variant="outline" size="icon" aria-label={`Add one ${group.title} ${option.title}`} disabled={status === "adding" || (quantities[option.id] ?? 0) >= option.max} onClick={() => setQuantity(option, (quantities[option.id] ?? 0) + 1)}>+</Button>
+                </div>
+              ) : <span id={option.id} className="text-sm text-muted-foreground">Sold out</span>}
+            </div>
+          ))}
+        </fieldset>
+      ))}
+      <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-background p-4 shadow-sm">
+        <div aria-live="polite">
+          <p className="font-semibold">{count} {count === 1 ? "roll" : "rolls"} selected</p>
+          {status === "added" && <p>Mix added. <Link href="/cart" className="underline">View cart and savings</Link></p>}
+          {status === "error" && <p className="text-destructive">Could not add the mix. Your selection is still here. Check stock and try again.</p>}
+        </div>
+        <Button type="button" onClick={add} disabled={!count || items.length > 100 || status === "adding"}>
+          {status === "adding" ? "Adding rolls…" : "Add mix to cart"}
+        </Button>
+      </div>
+    </div>
+  )
+}

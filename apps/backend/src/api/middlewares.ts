@@ -16,6 +16,7 @@ import { createFindParams } from "@medusajs/medusa/api/utils/validators";
 import { storeAddressAutocompleteMiddlewares } from "./store/addresses/autocomplete/middlewares";
 import { storeLocalityAutocompleteMiddlewares } from "./store/localities/autocomplete/middlewares";
 import { UpsertPreorderVariantSchema } from "./admin/variants/[id]/preorders/route";
+import { FilamentMixSchema } from "./store/carts/[id]/filament-mix/route";
 import { AddPricedLineItemSchema } from "./store/carts/[id]/line-items-priced/route";
 import { PostAdminCreateBundledProduct } from "./admin/bundled-products/validators";
 import {
@@ -227,6 +228,14 @@ export default defineMiddlewares({
       matcher: "/store/carts/:id/line-items-priced",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AddPricedLineItemSchema)],
+    },
+    {
+      matcher: "/store/carts/:id/filament-mix",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(FilamentMixSchema),
+      ],
     },
     ...storeAddressAutocompleteMiddlewares,
     ...storeLocalityAutocompleteMiddlewares,
