@@ -166,7 +166,8 @@ jobs:
 
   e2e-smoke:
     name: e2e-smoke
-    runs-on: ubuntu-latest
+    # Playwright 1.58 supports Chromium dependencies on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     env:
       NEXT_PUBLIC_SITE_URL: http://localhost:3001
       NEXT_PUBLIC_MEDUSA_BACKEND_URL: https://api.staging.3dbytetech.com.au
