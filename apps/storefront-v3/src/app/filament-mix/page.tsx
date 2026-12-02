@@ -50,7 +50,7 @@ export default async function FilamentMixPage() {
         <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">Mix &amp; Match Filament</h1>
         <p className="max-w-xl text-muted-foreground">Choose any combination of eligible colours. The discount applies automatically to all eligible rolls in your cart, including rolls added from product pages.</p>
       </header>
-      {groups.length ? <FilamentMixPicker groups={groups} tiers={offer.tiers} /> : (
+      {groups.length ? <FilamentMixPicker groups={groups} offer={offer} /> : (
         <p>There are no eligible rolls available right now. <Link href="/shop" className="underline">Browse the shop</Link></p>
       )}
     </main>

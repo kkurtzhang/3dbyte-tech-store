@@ -5,18 +5,25 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { useCart } from "@/context/cart-context"
 import { formatCustomerPrice } from "@/lib/pricing/customer-pricing"
+import { countEligibleCartRolls } from "../lib/eligible-cart-rolls"
 import type { FilamentBulkOffer } from "@3dbyte-tech-store/shared-types"
 
 type Option = { id: string; title: string; regularPrice: number; max: number }
 type Group = { id: string; title: string; options: Option[] }
 
-export function FilamentMixPicker({ groups, tiers }: { groups: Group[]; tiers: FilamentBulkOffer["tiers"] }) {
-  const { addFilamentMix } = useCart()
+export function FilamentMixPicker({ groups, offer }: { groups: Group[]; offer: FilamentBulkOffer }) {
+  const { cart, isLoading, addFilamentMix } = useCart()
+  const { tiers } = offer
   const [quantities, setQuantities] = useState<Record<string, number>>({})
   const [status, setStatus] = useState<"idle" | "adding" | "added" | "error">("idle")
   const submitting = useRef(false)
   const items = Object.entries(quantities).filter(([, quantity]) => quantity > 0)
   const count = items.reduce((sum, [, quantity]) => sum + quantity, 0)
+
+  const projectedCount = count + countEligibleCartRolls(cart, offer.variant_ids)
+  const nextTier = tiers.find(tier => tier.minimum > projectedCount)
+  const topTier = tiers.at(-1)
+  const remaining = nextTier ? nextTier.minimum - projectedCount : 0
 
   function setQuantity(option: Option, value: number) {
     setQuantities(current => ({ ...current, [option.id]: Math.max(0, Math.min(Math.trunc(value || 0), option.max)) }))
@@ -70,6 +77,12 @@ export function FilamentMixPicker({ groups, tiers }: { groups: Group[]; tiers: F
       <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-background p-4 shadow-sm">
         <div aria-live="polite">
           <p className="font-semibold">{count} {count === 1 ? "roll" : "rolls"} selected</p>
+          {!isLoading && status !== "added" && nextTier && (
+            <p>Add {remaining} more eligible {remaining === 1 ? "roll" : "rolls"} to unlock {nextTier.discount_percent}% off.</p>
+          )}
+          {!isLoading && status !== "added" && !nextTier && topTier && (
+            <p>Highest discount reached: {topTier.discount_percent}% off eligible rolls when added to your cart.</p>
+          )}
           {status === "added" && <p>Mix added. <Link href="/cart" className="underline">View cart and savings</Link></p>}
           {status === "error" && <p className="text-destructive">Could not add the mix. Your selection is still here. Check stock and try again.</p>}
         </div>

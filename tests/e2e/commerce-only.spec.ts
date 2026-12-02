@@ -29,6 +29,11 @@ test("filament picker combines colours from different products", async ({ page }
   await page.getByRole("spinbutton", { name: "CI PLA Black quantity" }).fill("3")
   await page.getByRole("spinbutton", { name: "CI PETG Blue quantity" }).fill("2")
   await expect(page.getByText("5 rolls selected")).toBeVisible()
+  await expect(page.getByText(/Add 5 more eligible rolls to unlock/)).toBeVisible()
+  await page.getByRole("spinbutton", { name: "CI PETG Blue quantity" }).fill("6")
+  await expect(page.getByText(/Add 1 more eligible roll to unlock/)).toBeVisible()
+  await page.getByRole("spinbutton", { name: "CI PETG Blue quantity" }).fill("7")
+  await expect(page.getByText(/Highest discount reached/)).toBeVisible()
   await expect(page.getByRole("button", { name: "Add mix to cart" })).toBeEnabled()
 })
 
