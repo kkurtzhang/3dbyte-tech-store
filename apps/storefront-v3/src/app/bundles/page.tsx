@@ -5,6 +5,7 @@ import { ArrowRight, Package, ShoppingCart } from "lucide-react"
 import { ListingLayout } from "@/components/layout/listing-layout"
 import { ListingPagination } from "@/components/layout/listing-pagination"
 import { Button } from "@/components/ui/button"
+import { getFilamentBulkOffer } from "@/lib/medusa/filament-bulk"
 import { getProductBundles } from "@/lib/medusa/products"
 import {
   getBundleLink,
@@ -56,7 +57,7 @@ export default async function BundlesPage({ searchParams }: BundlesPageProps) {
   const params = await searchParams
   const page = Number(params.page) || 1
   const limit = 12
-  const pricing = await getPricingContext()
+  const [pricing, filamentOffer] = await Promise.all([getPricingContext(), getFilamentBulkOffer()])
 
   const { products, count } = await getProductBundles({
     page,
@@ -90,6 +91,11 @@ export default async function BundlesPage({ searchParams }: BundlesPageProps) {
       }
     >
       <div className="space-y-8">
+        {filamentOffer && pricing.currency_code === "aud" && (
+          <Link href="/filament-mix" className="block rounded-md border bg-muted/30 p-4 font-semibold underline-offset-4 hover:underline">
+            Mix &amp; Match Filament <span className="ml-2 font-normal">Choose colours and save as you add rolls.</span>
+          </Link>
+        )}
         <div className="relative overflow-hidden rounded-sm border border-border bg-card px-6 py-8 text-card-foreground shadow-sm">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(6,182,212,0.14),_transparent_42%)]" />
           <div className="absolute inset-0 opacity-30 dark:opacity-20 [background-image:linear-gradient(rgba(8,145,178,0.12)_1px,transparent_1px),linear-gradient(90deg,rgba(8,145,178,0.12)_1px,transparent_1px)] [background-size:20px_20px]" />

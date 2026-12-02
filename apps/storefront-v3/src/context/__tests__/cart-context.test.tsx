@@ -17,6 +17,10 @@ jest.mock("@/lib/medusa/cart", () => ({
   removeBundleFromCart: jest.fn(),
 }))
 
+jest.mock("@/app/actions/filament-mix", () => ({
+  addFilamentMixAction: jest.fn(),
+}))
+
 jest.mock("@/app/actions/regions", () => ({
   getPricingContextAction: jest.fn(),
 }))

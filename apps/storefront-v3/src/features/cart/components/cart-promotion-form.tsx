@@ -17,7 +17,7 @@ function getPromotionCodes(promotions: PromotionLike[] | null | undefined) {
   return (
     promotions
       ?.map((promotion) => promotion.code?.trim())
-      .filter((code): code is string => Boolean(code)) ?? []
+      .filter((code): code is string => Boolean(code && !/^FILAMENT-MIX-(5|10)$/.test(code))) ?? []
   )
 }
 

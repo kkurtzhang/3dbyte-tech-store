@@ -1,0 +1,85 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import type { MedusaCart } from "@/lib/medusa/types"
+import { FilamentMixPicker } from "../filament-mix-picker"
+
+let mockCart: MedusaCart | null = null
+const mockAddFilamentMix = jest.fn<Promise<void>, [Array<{ variant_id: string; quantity: number }>]>()
+jest.mock("@/context/cart-context", () => ({ useCart: () => ({ cart: mockCart, isLoading: false, addFilamentMix: mockAddFilamentMix }) }))
+const groups = [
+  { id: "pla", title: "PLA", options: [{ id: "variant_black", title: "Black", regularPrice: 20, max: 6 }] },
+  { id: "petg", title: "PETG", options: [
+    { id: "variant_blue", title: "Blue", regularPrice: 21, max: 8 },
+    { id: "variant_red", title: "Red", regularPrice: 21, max: 0 },
+  ] },
+]
+const offer = {
+  product_ids: ["pla", "petg"],
+  variant_ids: ["variant_black", "variant_blue"],
+  tiers: [{ minimum: 5, discount_percent: 10 }, { minimum: 10, discount_percent: 20 }],
+}
+
+beforeEach(() => {
+  mockCart = null
+  mockAddFilamentMix.mockReset()
+})
+
+test("selects stocked colours across products and adds the mix once", async () => {
+  mockAddFilamentMix.mockResolvedValue(undefined)
+  render(<FilamentMixPicker groups={groups} offer={offer} />)
+  const add = screen.getByRole("button", { name: "Add mix to cart" })
+  expect(add).toBeDisabled()
+  expect(screen.getByText("Sold out")).toBeVisible()
+  fireEvent.change(screen.getByRole("spinbutton", { name: "PLA Black quantity" }), { target: { value: "3" } })
+  fireEvent.change(screen.getByRole("spinbutton", { name: "PETG Blue quantity" }), { target: { value: "2" } })
+  expect(screen.getByText("5 rolls selected")).toBeVisible()
+  fireEvent.click(add)
+  expect(await screen.findByRole("link", { name: "View cart and savings" })).toHaveAttribute("href", "/cart")
+  expect(mockAddFilamentMix).toHaveBeenCalledTimes(1)
+  expect(mockAddFilamentMix).toHaveBeenCalledWith([
+    { variant_id: "variant_black", quantity: 3 }, { variant_id: "variant_blue", quantity: 2 },
+  ])
+})
+
+test("counts down from the first discount to the higher discount", () => {
+  render(<FilamentMixPicker groups={groups} offer={offer} />)
+  const black = screen.getByRole("spinbutton", { name: "PLA Black quantity" })
+  const blue = screen.getByRole("spinbutton", { name: "PETG Blue quantity" })
+  const change = (field: HTMLElement, value: number) => fireEvent.change(field, { target: { value: String(value) } })
+
+  expect(screen.getByText("Add 5 more eligible rolls to unlock 10% off.")).toBeVisible()
+  change(black, 4)
+  expect(screen.getByText("Add 1 more eligible roll to unlock 10% off.")).toBeVisible()
+  change(black, 5)
+  expect(screen.getByText("Add 5 more eligible rolls to unlock 20% off.")).toBeVisible()
+  change(blue, 4)
+  expect(screen.getByText("Add 1 more eligible roll to unlock 20% off.")).toBeVisible()
+  change(blue, 5)
+  expect(screen.getByText("Highest discount reached: 20% off eligible rolls when added to your cart.")).toBeVisible()
+  change(blue, 4)
+  expect(screen.getByText("Add 1 more eligible roll to unlock 20% off.")).toBeVisible()
+})
+
+test("includes eligible rolls already in the cart without counting preorder lines", () => {
+  mockCart = {
+    region: { currency_code: "aud" },
+    items: [
+      { variant_id: "variant_black", quantity: 5, is_discountable: true },
+      { variant_id: "variant_blue", quantity: 5, is_discountable: true, metadata: { preorder_status: "enabled" } },
+    ],
+  } as MedusaCart
+  render(<FilamentMixPicker groups={groups} offer={offer} />)
+  expect(screen.getByText("Add 5 more eligible rolls to unlock 20% off.")).toBeVisible()
+  fireEvent.change(screen.getByRole("spinbutton", { name: "PETG Blue quantity" }), { target: { value: "4" } })
+  expect(screen.getByText("Add 1 more eligible roll to unlock 20% off.")).toBeVisible()
+})
+
+test("retains the selected colours if the batch is rejected", async () => {
+  mockAddFilamentMix.mockRejectedValue(new Error("insufficient stock"))
+  render(<FilamentMixPicker groups={groups} offer={offer} />)
+  const input = screen.getByRole("spinbutton", { name: "PLA Black quantity" })
+  fireEvent.change(input, { target: { value: "12" } })
+  expect(input).toHaveValue(6)
+  fireEvent.click(screen.getByRole("button", { name: "Add mix to cart" }))
+  await waitFor(() => expect(screen.getByText(/Your selection is still here/)).toBeVisible())
+  expect(input).toHaveValue(6)
+})

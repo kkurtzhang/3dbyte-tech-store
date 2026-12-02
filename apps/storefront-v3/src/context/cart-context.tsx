@@ -15,6 +15,7 @@ import {
   updateBundleInCart,
   type BundleCartSelection,
 } from "@/lib/medusa/cart"
+import { addFilamentMixAction } from "@/app/actions/filament-mix"
 import { getPricingContextAction } from "@/app/actions/regions"
 import type { MedusaCart } from "@/lib/medusa/cart"
 
@@ -25,6 +26,7 @@ const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 interface CartContextType {
   cart: MedusaCart | null
   isLoading: boolean
+  addFilamentMix: (items: { variant_id: string; quantity: number }[]) => Promise<void>
   addItem: (variantId: string, quantity: number) => Promise<void>
   addBundle: (
     bundleId: string,
@@ -132,6 +134,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error("Failed to add item", error)
       throw error
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const addFilamentMix = async (items: { variant_id: string; quantity: number }[]) => {
+    setIsLoading(true)
+    try {
+      const cartId = await ensureCart()
+      const result = await addFilamentMixAction(cartId, items)
+      if (!result.success) throw new Error("Could not add the filament mix")
+      try {
+        setCart(await getCart(cartId))
+      } catch {
+        // The add already succeeded; a failed refresh must not invite a duplicate add.
+        void refreshCart()
+      }
     } finally {
       setIsLoading(false)
     }
@@ -281,6 +300,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         cart,
         isLoading,
         addItem,
+        addFilamentMix,
         addBundle,
         updateItem,
         removeItem,
