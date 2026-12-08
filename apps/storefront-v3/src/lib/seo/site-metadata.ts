@@ -58,6 +58,10 @@ export function buildRobotsDirective(
   }
 }
 
+export function productCanonicalPath(handle: string) {
+  return `/products/${encodeURIComponent(handle)}`
+}
+
 export function buildRootMetadata(
   env: SiteMetadataEnv = process.env
 ): Metadata {
@@ -71,9 +75,6 @@ export function buildRootMetadata(
       default: DEFAULT_TITLE,
     },
     description: DEFAULT_DESCRIPTION,
-    alternates: {
-      canonical: "/",
-    },
     icons: {
       icon: [
         { url: "/favicons/favicon.ico", sizes: "any" },
@@ -98,7 +99,6 @@ export function buildRootMetadata(
     openGraph: {
       title: DEFAULT_TITLE,
       description: DEFAULT_DESCRIPTION,
-      url: "/",
       siteName: SITE_NAME,
       type: "website",
       images: [

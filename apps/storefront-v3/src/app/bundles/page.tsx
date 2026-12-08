@@ -255,6 +255,7 @@ export default async function BundlesPage({ searchParams }: BundlesPageProps) {
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
+    alternates: { canonical: "/bundles" },
     title: "Product Bundles",
     description:
       "Shop curated 3D printing bundles with matched parts, accessories, and filament selected to work together.",

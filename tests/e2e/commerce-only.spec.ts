@@ -82,3 +82,36 @@ test("selected filament adds the exact SKU and total to the cart", async ({ page
     },
   })
 })
+
+test("product and bundle metadata use the same preferred URLs as the sitemap", async ({ request }) => {
+  test.skip(process.env.COMMERCE_CI_FIXTURE !== "1", "Requires the synthetic catalogue")
+  const site = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://store.3dbytetech.com.au").origin
+  const indexable = site === "https://store.3dbytetech.com.au"
+  const cases = [
+    ["/", "/"],
+    ["/products/ci-mixed-filament?variant=ci_white_petg", "/products/ci-mixed-filament"],
+    ["/products/ci-printer-care-kit", "/products/ci-printer-care-kit"],
+    ["/bundles/ci-printer-care-kit", "/products/ci-printer-care-kit"],
+    ["/bundles", "/bundles"],
+  ]
+  for (const [route, canonical] of cases) {
+    // A non-JS crawler receives the complete tags in the server-rendered head.
+    const response = await request.get(route, { headers: { "user-agent": "Twitterbot/1.0" } })
+    expect(response.ok(), route).toBe(true)
+    const html = await response.text()
+    const head = html.split("</head>", 1)[0]
+    const canonicals = Array.from(head.matchAll(/<link rel="canonical" href="([^"]+)"\s*\/?>/g), (match) => match[1])
+    expect(canonicals, route).toHaveLength(1)
+    expect(new URL(canonicals[0]).href, route).toBe(`${site}${canonical}`)
+    if (!indexable) expect(head, route).toContain('name="robots" content="noindex, nofollow"')
+  }
+  const sitemap = await (await request.get("/sitemap.xml")).text()
+  if (indexable) {
+    for (const [, canonical] of cases) {
+      expect(sitemap).toContain(`<loc>${site}${canonical}</loc>`)
+    }
+    expect(sitemap).not.toContain("/bundles/ci-printer-care-kit")
+  } else {
+    expect(sitemap).not.toContain("<loc>")
+  }
+})

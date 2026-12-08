@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
 import { BookOpen } from "lucide-react"
@@ -32,6 +33,7 @@ import type {
 } from "@/lib/strapi/types"
 
 export const dynamic = "force-dynamic"
+export const metadata: Metadata = { alternates: { canonical: "/" } }
 
 interface Product {
   id: string
