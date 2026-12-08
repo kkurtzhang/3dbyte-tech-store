@@ -117,7 +117,10 @@ export function buildBundleCartAdditionUpdates(
   if (currentBundleQuantity === undefined) return null;
   const nextBundleQuantity = currentBundleQuantity + incomingBundleQuantity;
 
-  return incomingItems.map((incomingItem, index) => {
+  return incomingItems.map<{
+    selector: { id: string };
+    data: { quantity: number; metadata: Record<string, unknown> };
+  }>((incomingItem, index) => {
     const existingItem = matchedItems[index];
 
     return {
