@@ -1,4 +1,5 @@
 import type { ConfirmVariantInventoryWorkflowInputDTO } from "@medusajs/framework/types";
+import { MedusaError } from "@medusajs/framework/utils";
 import {
   createWorkflow,
   transform,
@@ -15,8 +16,8 @@ import { planBundleCartInventory } from "./utils/bundle-cart-inventory-plan";
 type Input = {
   cart: {
     id: string;
-    sales_channel_id: string;
-    items: { id: string; variant_id?: string | null; quantity: number }[];
+    sales_channel_id?: string | null;
+    items?: ({ id: string; variant_id?: string | null; quantity: number } | null)[] | null;
   };
   updates: {
     selector: { id: string };
@@ -29,9 +30,22 @@ type Input = {
 export const updateBundleCartLinesWorkflow = createWorkflow(
   "update-bundle-cart-lines",
   ({ cart, updates }: Input) => {
-    const items = transform({ cart, updates }, ({ cart, updates }) =>
-      planBundleCartInventory(cart.items, updates),
-    );
+    const inventoryPlan = transform({ cart, updates }, ({ cart, updates }) => {
+      if (!cart.sales_channel_id) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          "The cart needs a sales channel before updating this bundle.",
+        );
+      }
+      return {
+        sales_channel_id: cart.sales_channel_id,
+        items: planBundleCartInventory(
+          (cart.items ?? []).filter((item) => item != null),
+          updates,
+        ),
+      };
+    });
+    const { items, sales_channel_id } = inventoryPlan;
     const ids = transform(items, (items) =>
       items.map(({ variant_id }) => variant_id),
     );
@@ -59,7 +73,7 @@ export const updateBundleCartLinesWorkflow = createWorkflow(
 
     confirmVariantInventoryWorkflow.runAsStep({
       input: {
-        sales_channel_id: cart.sales_channel_id,
+        sales_channel_id,
         // Medusa's graph types don't describe the nested inventory links.
         variants:
           variants as unknown as ConfirmVariantInventoryWorkflowInputDTO["variants"],
