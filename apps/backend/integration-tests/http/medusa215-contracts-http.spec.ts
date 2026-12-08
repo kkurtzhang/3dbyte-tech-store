@@ -11,6 +11,12 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import {
   createApiKeysWorkflow,
+  createInventoryLevelsWorkflow,
+  createPaymentCollectionForCartWorkflow,
+  createPromotionsWorkflow,
+  createShippingOptionsWorkflow,
+  createShippingProfilesWorkflow,
+  createStockLocationsWorkflow,
   createProductsWorkflow,
   createRegionsWorkflow,
   createSalesChannelsWorkflow,
@@ -433,7 +439,7 @@ module.exports = defineConfig({
           );
       });
 
-      it("keeps separate configurations when the same bundle is added again", async () => {
+      it("keeps separate configurations and validates bundle stock and order totals", async () => {
         const container = getContainer();
         const { result: channels } = await createSalesChannelsWorkflow(
           container,
@@ -461,9 +467,11 @@ module.exports = defineConfig({
           input: {
             regions: [
               {
-                name: "Synthetic USD",
-                currency_code: "usd",
-                countries: ["us"],
+                name: "Synthetic AUD",
+                currency_code: "aud",
+                countries: ["au"],
+                payment_providers: ["pp_system_default"],
+                automatic_taxes: false,
               },
             ],
           },
@@ -472,6 +480,9 @@ module.exports = defineConfig({
         const bundleService = container.resolve<BundledProductModuleService>(
           BUNDLED_PRODUCT_MODULE,
         );
+        const { result: [profile] } = await createShippingProfilesWorkflow(container).run({
+          input: { data: [{ name: "Synthetic parcel", type: "default" }] },
+        });
         const { result: bundleProducts } = await createProductsWorkflow(
           container,
         ).run({
@@ -488,7 +499,7 @@ module.exports = defineConfig({
                     title: "Default",
                     options: { Size: "Default" },
                     manage_inventory: false,
-                    prices: [{ currency_code: "usd", amount: 160 }],
+                    prices: [{ currency_code: "aud", amount: 160 }],
                   },
                 ],
               },
@@ -502,6 +513,7 @@ module.exports = defineConfig({
             products: [
               {
                 title: "Synthetic common cloth",
+                shipping_profile_id: profile.id,
                 handle: "synthetic-bundle-cloth",
                 status: "published",
                 sales_channels: [{ id: channels[0].id }],
@@ -510,8 +522,9 @@ module.exports = defineConfig({
                   {
                     title: "Default",
                     options: { Size: "Default" },
-                    manage_inventory: false,
-                    prices: [{ currency_code: "usd", amount: 120 }],
+                    manage_inventory: true,
+                    allow_backorder: false,
+                    prices: [{ currency_code: "aud", amount: 120 }],
                   },
                 ],
               },
@@ -539,6 +552,7 @@ module.exports = defineConfig({
           input: {
             products: [{
               title: "Synthetic filament",
+              shipping_profile_id: profile.id,
               handle: "synthetic-bundle-filament",
               status: "published",
               sales_channels: [{ id: channels[0].id }],
@@ -547,8 +561,9 @@ module.exports = defineConfig({
                 title: colour,
                 sku: `FIXTURE-${colour.toUpperCase()}`,
                 options: { Colour: colour },
-                manage_inventory: false,
-                prices: [{ currency_code: "usd", amount: 45 }],
+                manage_inventory: true,
+                allow_backorder: false,
+                prices: [{ currency_code: "aud", amount: 45 }],
               })),
             }],
           },
@@ -563,9 +578,96 @@ module.exports = defineConfig({
         });
         const blue = spools[0].variants!.find(({ title }) => title === "Blue")!;
         const white = spools[0].variants!.find(({ title }) => title === "White")!;
+        const { result: [stockLocation] } = await createStockLocationsWorkflow(
+          container,
+        ).run({
+          input: { locations: [{ name: "Synthetic AU warehouse" }] },
+        });
+        await link.create({
+          [Modules.SALES_CHANNEL]: { sales_channel_id: channels[0].id },
+          [Modules.STOCK_LOCATION]: { stock_location_id: stockLocation.id },
+        });
+        const fulfillment = container.resolve(Modules.FULFILLMENT);
+        const fulfillmentSet = await fulfillment.createFulfillmentSets({
+          name: "Synthetic parcel delivery",
+          type: "shipping",
+          service_zones: [{
+            name: "Synthetic AU delivery",
+            geo_zones: [{ country_code: "au", type: "country" }],
+          }],
+        });
+        await link.create([
+          {
+            [Modules.STOCK_LOCATION]: { stock_location_id: stockLocation.id },
+            [Modules.FULFILLMENT]: { fulfillment_set_id: fulfillmentSet.id },
+          },
+          {
+            [Modules.STOCK_LOCATION]: { stock_location_id: stockLocation.id },
+            [Modules.FULFILLMENT]: { fulfillment_provider_id: "manual_manual" },
+          },
+        ]);
+        const { result: [shipping] } = await createShippingOptionsWorkflow(container).run({
+          input: [{
+            name: "Synthetic standard shipping",
+            price_type: "flat",
+            provider_id: "manual_manual",
+            service_zone_id: fulfillmentSet.service_zones[0].id,
+            shipping_profile_id: profile.id,
+            type: { label: "Standard", description: "Fixture delivery", code: "fixture-standard" },
+            prices: [{ region_id: regions[0].id, amount: 12 }],
+            rules: [
+              { attribute: "enabled_in_store", value: "true", operator: "eq" },
+              { attribute: "is_return", value: "false", operator: "eq" },
+            ],
+          }],
+        });
+        await createPromotionsWorkflow(container).run({
+          input: {
+            promotionsData: [{
+              code: "FIXTURE10",
+              status: "active",
+              type: "standard",
+              application_method: {
+                type: "percentage",
+                target_type: "items",
+                allocation: "each",
+                max_quantity: 100,
+                value: 10,
+              },
+            }],
+          },
+        });
+        const variantsForInventory = [
+          [components[0].variants![0], 8],
+          [blue, 5],
+          [white, 4],
+        ] as const;
+        const query = container.resolve(ContainerRegistrationKeys.QUERY);
+        for (const [variant, stockedQuantity] of variantsForInventory) {
+          const { data: [row] } = await query.graph({
+            entity: "variant",
+            fields: ["inventory_items.inventory_item_id"],
+            filters: { id: variant.id },
+          });
+          const inventoryId = row.inventory_items?.[0]?.inventory_item_id;
+          if (!inventoryId) throw new Error("Fixture inventory link is missing");
+          await createInventoryLevelsWorkflow(container).run({
+            input: {
+              inventory_levels: [{
+                inventory_item_id: inventoryId,
+                location_id: stockLocation.id,
+                stocked_quantity: stockedQuantity,
+              }],
+            },
+          });
+        }
         const cartWithChoices = await api.post(
           "/store/carts",
-          { region_id: regions[0].id, sales_channel_id: channels[0].id },
+          {
+            region_id: regions[0].id,
+            sales_channel_id: channels[0].id,
+            shipping_address: { country_code: "au", province: "vic", postal_code: "3000" },
+          },
           { headers },
         );
         const selectedCartPath = `/store/carts/${cartWithChoices.data.cart.id}`;
@@ -592,6 +694,38 @@ module.exports = defineConfig({
         }>;
         await addChoice(blue.id);
         await addChoice(white.id);
+        await api.post(
+          `${selectedCartPath}/shipping-methods`,
+          { option_id: shipping.id },
+          { headers },
+        );
+        await api.post(`${selectedCartPath}/promotions`, { promo_codes: ["FIXTURE10"] }, { headers });
+        await createPaymentCollectionForCartWorkflow(container).run({
+          input: { cart_id: cartWithChoices.data.cart.id },
+        });
+        const readCartTotals = async () => {
+          const { data: { cart } } = await api.get(selectedCartPath, {
+            headers,
+            params: { fields: "+item_subtotal,+discount_total,+shipping_total,+total,+currency_code,+payment_collection.amount" },
+          });
+          return {
+            subtotal: cart.item_subtotal,
+            discount: cart.discount_total,
+            shipping: cart.shipping_total,
+            total: cart.total,
+            currency: cart.currency_code,
+            paymentAmount: cart.payment_collection?.amount,
+          };
+        };
+        const checkTotal = async (kits: number) => {
+          const subtotal = kits * 160;
+          const discount = subtotal * 0.1;
+          const total = subtotal - discount + 12;
+          expect(await readCartTotals()).toEqual({
+            subtotal, discount, total, shipping: 12, currency: "aud", paymentAmount: total,
+          });
+        };
+        await checkTotal(2);
         const before = await readLines();
         expect(before).toHaveLength(4);
         const blueKey = before.find(({ variant_id }) => variant_id === blue.id)!.metadata.bundle_key;
@@ -599,6 +733,7 @@ module.exports = defineConfig({
         expect(blueKey).not.toBe(whiteKey);
         await addChoice(white.id);
         const after = await readLines();
+        await checkTotal(3);
         expect(after.map(({ id }) => id).sort()).toEqual(before.map(({ id }) => id).sort());
         for (const [key, variant, sku, quantity] of [
           [blueKey, blue.id, "FIXTURE-BLUE", 1],
@@ -612,6 +747,31 @@ module.exports = defineConfig({
           expect(group.find(({ metadata }) => metadata.bundle_item_id === spoolItem.id))
             .toMatchObject({ variant_id: variant, variant: { sku }, quantity });
         }
+        const updateChoice = (quantity: number) => api.put(
+          `${selectedCartPath}/line-item-bundles/${whiteKey}`,
+          { quantity },
+          { headers },
+        );
+        await updateChoice(3);
+        const atCapacity = await readLines();
+        await checkTotal(4);
+        expect(atCapacity.filter(({ metadata }) => metadata.bundle_key === whiteKey)
+          .map(({ quantity }) => quantity).sort((a, b) => a - b)).toEqual([3, 6]);
+
+        const snapshot = () => readLines().then((lines) =>
+          [...lines].sort((a, b) => a.id.localeCompare(b.id)));
+        const beforeShortage = await snapshot();
+        await expect(addChoice(white.id)).rejects.toMatchObject({
+          response: { data: { code: "insufficient_inventory" } },
+        });
+        expect(await snapshot()).toEqual(beforeShortage);
+        await checkTotal(4);
+        await expect(updateChoice(4)).rejects.toMatchObject({
+          response: { data: { code: "insufficient_inventory" } },
+        });
+        expect(await snapshot()).toEqual(beforeShortage);
+        await checkTotal(4);
+
 
       });
     },
