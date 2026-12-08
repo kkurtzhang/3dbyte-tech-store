@@ -432,6 +432,188 @@ module.exports = defineConfig({
             ),
           );
       });
+
+      it("keeps separate configurations when the same bundle is added again", async () => {
+        const container = getContainer();
+        const { result: channels } = await createSalesChannelsWorkflow(
+          container,
+        ).run({
+          input: {
+            salesChannelsData: [{ name: "Synthetic contract channel" }],
+          },
+        });
+        const { result: keys } = await createApiKeysWorkflow(container).run({
+          input: {
+            api_keys: [
+              {
+                title: "Synthetic contract key",
+                type: "publishable",
+                created_by: "fixture",
+              },
+            ],
+          },
+        });
+        await linkSalesChannelsToApiKeyWorkflow(container).run({
+          input: { id: keys[0].id, add: [channels[0].id] },
+        });
+        const headers = { "x-publishable-api-key": keys[0].token };
+        const { result: regions } = await createRegionsWorkflow(container).run({
+          input: {
+            regions: [
+              {
+                name: "Synthetic USD",
+                currency_code: "usd",
+                countries: ["us"],
+              },
+            ],
+          },
+        });
+        const link = container.resolve(ContainerRegistrationKeys.LINK);
+        const bundleService = container.resolve<BundledProductModuleService>(
+          BUNDLED_PRODUCT_MODULE,
+        );
+        const { result: bundleProducts } = await createProductsWorkflow(
+          container,
+        ).run({
+          input: {
+            products: [
+              {
+                title: "Synthetic choice bundle product",
+                handle: "synthetic-choice-bundle-product",
+                status: "published",
+                sales_channels: [{ id: channels[0].id }],
+                options: [{ title: "Size", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Size: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "usd", amount: 160 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const { result: components } = await createProductsWorkflow(
+          container,
+        ).run({
+          input: {
+            products: [
+              {
+                title: "Synthetic common cloth",
+                handle: "synthetic-bundle-cloth",
+                status: "published",
+                sales_channels: [{ id: channels[0].id }],
+                options: [{ title: "Size", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Size: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "usd", amount: 120 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const bundle = await bundleService.createBundles({
+          title: "Synthetic choice bundle",
+        });
+        const bundleItem = await bundleService.createBundleItems({
+          bundle_id: bundle.id,
+          quantity: 2,
+        });
+        await link.create([
+          {
+            [BUNDLED_PRODUCT_MODULE]: { bundle_id: bundle.id },
+            [Modules.PRODUCT]: { product_id: bundleProducts[0].id },
+          },
+          {
+            [BUNDLED_PRODUCT_MODULE]: { bundle_item_id: bundleItem.id },
+            [Modules.PRODUCT]: { product_id: components[0].id },
+          },
+        ]);
+        const { result: spools } = await createProductsWorkflow(container).run({
+          input: {
+            products: [{
+              title: "Synthetic filament",
+              handle: "synthetic-bundle-filament",
+              status: "published",
+              sales_channels: [{ id: channels[0].id }],
+              options: [{ title: "Colour", values: ["Blue", "White"] }],
+              variants: ["Blue", "White"].map((colour) => ({
+                title: colour,
+                sku: `FIXTURE-${colour.toUpperCase()}`,
+                options: { Colour: colour },
+                manage_inventory: false,
+                prices: [{ currency_code: "usd", amount: 45 }],
+              })),
+            }],
+          },
+        });
+        const spoolItem = await bundleService.createBundleItems({
+          bundle_id: bundle.id,
+          quantity: 1,
+        });
+        await link.create({
+          [BUNDLED_PRODUCT_MODULE]: { bundle_item_id: spoolItem.id },
+          [Modules.PRODUCT]: { product_id: spools[0].id },
+        });
+        const blue = spools[0].variants!.find(({ title }) => title === "Blue")!;
+        const white = spools[0].variants!.find(({ title }) => title === "White")!;
+        const cartWithChoices = await api.post(
+          "/store/carts",
+          { region_id: regions[0].id, sales_channel_id: channels[0].id },
+          { headers },
+        );
+        const selectedCartPath = `/store/carts/${cartWithChoices.data.cart.id}`;
+        const addChoice = (variantId: string) => api.post(
+          `${selectedCartPath}/line-item-bundles`,
+          {
+            bundle_id: bundle.id,
+            quantity: 1,
+            items: [
+              { item_id: bundleItem.id, variant_id: components[0].variants![0].id },
+              { item_id: spoolItem.id, variant_id: variantId },
+            ],
+          },
+          { headers },
+        );
+        const readLines = async () => (await api.get(selectedCartPath, {
+          headers, params: { fields: "+items.*,+items.metadata,+items.variant.*" },
+        })).data.cart.items as Array<{
+          id: string;
+          variant_id: string;
+          variant: { sku: string };
+          quantity: number;
+          metadata: { bundle_key: string; bundle_item_id: string; bundle_quantity: number };
+        }>;
+        await addChoice(blue.id);
+        await addChoice(white.id);
+        const before = await readLines();
+        expect(before).toHaveLength(4);
+        const blueKey = before.find(({ variant_id }) => variant_id === blue.id)!.metadata.bundle_key;
+        const whiteKey = before.find(({ variant_id }) => variant_id === white.id)!.metadata.bundle_key;
+        expect(blueKey).not.toBe(whiteKey);
+        await addChoice(white.id);
+        const after = await readLines();
+        expect(after.map(({ id }) => id).sort()).toEqual(before.map(({ id }) => id).sort());
+        for (const [key, variant, sku, quantity] of [
+          [blueKey, blue.id, "FIXTURE-BLUE", 1],
+          [whiteKey, white.id, "FIXTURE-WHITE", 2],
+        ] as const) {
+          const group = after.filter(({ metadata }) => metadata.bundle_key === key);
+          expect(group).toHaveLength(2);
+          expect(group.every(({ metadata }) => metadata.bundle_quantity === quantity)).toBe(true);
+          expect(group.find(({ metadata }) => metadata.bundle_item_id === bundleItem.id))
+            .toMatchObject({ variant_id: components[0].variants![0].id, quantity: quantity * 2 });
+          expect(group.find(({ metadata }) => metadata.bundle_item_id === spoolItem.id))
+            .toMatchObject({ variant_id: variant, variant: { sku }, quantity });
+        }
+
+      });
     },
   });
   afterAll(() => rmSync(fixture, { recursive: true, force: true }));
