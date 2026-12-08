@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { ProductTemplate } from "../../templates/product-template"
 import { ProductActions } from "../product-actions"
-import type { MedusaProduct, MedusaProductVariant } from "@/lib/medusa/types"
+import type { MedusaProduct, MedusaProductVariant, MedusaProductVariantWithPreorder } from "@/lib/medusa/types"
 
 const addItem = jest.fn()
 const toast = jest.fn()
@@ -10,6 +11,23 @@ const onVariantChange = jest.fn()
 const priceDisplayMock = jest.fn()
 const mockGetStockStatus = jest.fn((..._args: unknown[]) => ({ status: "preorder", quantity: 0 }))
 const mockSocialShare = jest.fn()
+
+let mockInitialVariantId: string | null = null
+const mockAddToRecentlyViewed = jest.fn()
+
+jest.mock("nuqs", () => ({
+  useQueryState: () => jest.requireActual<typeof import("react")>("react").useState(mockInitialVariantId),
+}))
+
+jest.mock("../product-gallery", () => ({ ProductGallery: () => null }))
+jest.mock("../product-breadcrumbs", () => ({ ProductBreadcrumbs: () => null }))
+jest.mock("../product-support-panel", () => ({ ProductSupportPanel: () => null }))
+jest.mock("../product-documents-panel", () => ({ ProductDocumentsPanel: () => null }))
+jest.mock("../product-compatibility-panel", () => ({ ProductCompatibilityPanel: () => null }))
+jest.mock("@/components/product/recently-viewed-products", () => ({ RecentlyViewedProducts: () => null }))
+jest.mock("@/lib/hooks/use-recently-viewed", () => ({
+  useRecentlyViewed: () => ({ addToRecentlyViewed: mockAddToRecentlyViewed }),
+}))
 
 jest.mock("@/context/cart-context", () => ({
   useCart: () => ({ addItem }),
@@ -73,7 +91,7 @@ jest.mock("lucide-react", () => ({
   XCircle: () => <span />,
 }))
 
-const createVariant = (overrides: Partial<MedusaProductVariant> = {}): MedusaProductVariant =>
+const createVariant = (overrides: Partial<MedusaProductVariantWithPreorder> = {}): MedusaProductVariant =>
   ({
     id: "variant_1",
     title: "Default Variant",
@@ -102,6 +120,28 @@ describe("ProductActions", () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockGetStockStatus.mockReturnValue({ status: "preorder", quantity: 0 })
+  })
+
+  it("does not offer the first SKU if the selected variant is unresolved", async () => {
+    const user = userEvent.setup()
+    const first = createVariant({ sku: "BLACK-PLA" })
+
+    render(
+      <ProductActions
+        product={{ ...product, variants: [first] }}
+        selectedVariant={undefined}
+        onVariantChange={onVariantChange}
+        options={{}}
+        setOptions={setOptions}
+      />
+    )
+
+    expect(screen.queryByText("SKU BLACK-PLA")).not.toBeInTheDocument()
+    expect(screen.getByRole("status")).toHaveTextContent(/choose an available/i)
+    const unavailable = screen.getByRole("button", { name: /select options/i })
+    expect(unavailable).toBeDisabled()
+    await user.click(unavailable)
+    expect(addItem).not.toHaveBeenCalled()
   })
 
   it("shows preorder call-to-action for preorder variants", () => {
@@ -297,5 +337,105 @@ describe("ProductActions", () => {
 
     expect(screen.getByRole("button", { name: /notify me/i })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /add to cart/i })).not.toBeInTheDocument()
+  })
+})
+
+
+describe("standalone product variant selection", () => {
+  const filament = {
+    ...product,
+    options: [
+      { id: "colour", title: "Colour", values: [
+        { id: "black", value: "Black" }, { id: "white", value: "White" },
+      ] },
+      { id: "material", title: "Material", values: [
+        { id: "pla", value: "PLA" }, { id: "petg", value: "PETG" },
+      ] },
+    ],
+    variants: [
+      createVariant({
+        id: "black-pla", sku: "BLACK-PLA", preorder_variant: undefined,
+        prices: [{ amount: 20, currency_code: "aud" }],
+        options: [{ id: "black", option_id: "colour", value: "Black" }, { id: "pla", option_id: "material", value: "PLA" }],
+      }),
+      createVariant({
+        id: "white-petg", sku: "WHITE-PETG", preorder_variant: undefined,
+        prices: [{ amount: 24, currency_code: "aud" }],
+        options: [{ id: "white", option_id: "colour", value: "White" }, { id: "petg", option_id: "material", value: "PETG" }],
+      }),
+    ],
+  } as MedusaProduct
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockInitialVariantId = null
+    mockGetStockStatus.mockReturnValue({ status: "in-stock", quantity: 10 })
+  })
+
+  it("retains the purchase default for a bare product URL", async () => {
+    const user = userEvent.setup()
+    render(<ProductTemplate product={filament} />)
+    expect(screen.getByRole("button", { name: "Black" })).toHaveAttribute("aria-pressed", "true")
+    await user.click(screen.getByRole("button", { name: /add to cart/i }))
+    expect(addItem).toHaveBeenCalledWith("black-pla", 1)
+  })
+
+  it("adds the exact SKU and price selected by a valid link", async () => {
+    mockInitialVariantId = "white-petg"
+    const user = userEvent.setup()
+    render(<ProductTemplate product={filament} />)
+    expect(screen.getByRole("button", { name: "White" })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("button", { name: "PETG" })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByText("SKU WHITE-PETG")).toBeInTheDocument()
+    expect(priceDisplayMock).toHaveBeenLastCalledWith(expect.objectContaining({
+      price: { amount: 24, currency_code: "aud" },
+    }))
+    await user.click(screen.getByRole("button", { name: /add to cart/i }))
+    expect(addItem.mock.calls).toEqual([["white-petg", 1]])
+  })
+
+  it("requires a complete, valid choice after a retired link", async () => {
+    mockInitialVariantId = "retired"
+    const user = userEvent.setup()
+    render(<ProductTemplate product={filament} />)
+
+    expect(screen.getByRole("status")).toHaveTextContent(/unavailable/i)
+    expect(screen.queryByTestId("price-display")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /select options/i })).toBeDisabled()
+    await user.click(screen.getByRole("button", { name: "White" }))
+    expect(screen.getByRole("button", { name: /select options/i })).toBeDisabled()
+    await user.click(screen.getByRole("button", { name: "PLA" }))
+    expect(screen.getByRole("button", { name: /select options/i })).toBeDisabled()
+    expect(addItem).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("button", { name: "PETG" }))
+    await user.click(screen.getByRole("button", { name: /add to cart/i }))
+    expect(addItem.mock.calls).toEqual([["white-petg", 1]])
+  })
+
+  it("requires an explicit choice even if a retired link has one replacement option", async () => {
+    mockInitialVariantId = "retired"
+    const user = userEvent.setup()
+    render(<ProductTemplate product={{ ...filament, options: [], variants: [filament.variants![0]] }} />)
+    expect(screen.getByRole("button", { name: /select options/i })).toBeDisabled()
+    expect(addItem).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: "Choose available option" }))
+    await user.click(screen.getByRole("button", { name: /add to cart/i }))
+    expect(addItem.mock.calls).toEqual([["black-pla", 1]])
+  })
+
+  it("does not restore the default when the shopper picks a missing combination", async () => {
+    const user = userEvent.setup()
+    render(<ProductTemplate product={filament} />)
+    await user.click(screen.getByRole("button", { name: "White" }))
+    const unavailable = screen.getByRole("button", { name: /select options/i })
+    expect(unavailable).toBeDisabled()
+    expect(screen.getByRole("button", { name: "White" })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.queryByText("SKU BLACK-PLA")).not.toBeInTheDocument()
+    await user.click(unavailable)
+    expect(addItem).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: "Black" }))
+    await user.click(screen.getByRole("button", { name: /add to cart/i }))
+    expect(addItem.mock.calls).toEqual([["black-pla", 1]])
   })
 })

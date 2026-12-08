@@ -22,10 +22,7 @@ import { getVariantPriceDisplay, resolvePreorderPrice } from "@/lib/util/preorde
 import { getRenderableOptions } from "@/features/product/lib/bundle-pricing"
 import { BundleProductActions } from "./bundle-product-actions"
 import { AvailableInBundles } from "./available-in-bundles"
-import {
-  findVariantMatchingOptions,
-  getDisplayableProductOptions,
-} from "../lib/product-variants"
+import { getVariantOptionsMap } from "../lib/product-variants"
 
 interface ProductActionsProps {
   product: MedusaProduct
@@ -53,22 +50,24 @@ export function ProductActions({
   const [isAdding, setIsAdding] = useState(false)
   const [quantity, setQuantity] = useState(1)
   const pathname = usePathname()
-  const displayableOptions = useMemo(
-    () => getDisplayableProductOptions(product.options),
-    [product.options]
-  )
-  const resolvedVariant = selectedVariant || product.variants?.[0]
+  const renderableOptions = useMemo(() => getRenderableOptions(product), [product])
+  const resolvedVariant = selectedVariant
 
   const updateOption = (optionId: string, value: string) => {
     const newOptions = { ...options, [optionId]: value }
     setOptions(newOptions)
 
-    const variant = findVariantMatchingOptions(product.variants, newOptions)
-    onVariantChange(variant)
+    const matches = product.variants?.filter((variant) => {
+      const variantOptions = getVariantOptionsMap(variant)
+      return renderableOptions.every(
+        ({ id }) => Boolean(newOptions[id]) && variantOptions[id] === newOptions[id]
+      )
+    })
+    onVariantChange(matches?.length === 1 ? matches[0] : undefined)
   }
 
   const handleAddToCart = async () => {
-    if (!resolvedVariant?.id) return
+    if (!resolvedVariant?.id || isOutOfStock || disabled || isAdding) return
 
     setIsAdding(true)
     try {
@@ -90,8 +89,8 @@ export function ProductActions({
 
   // Calculate price and sale info for PriceDisplay
   const priceInfo = useMemo(() => {
-    return getVariantPriceDisplay(resolvedVariant as Parameters<typeof getVariantPriceDisplay>[0])
-  }, [resolvedVariant, product.variants])
+    return getVariantPriceDisplay(resolvedVariant)
+  }, [resolvedVariant])
 
   // Extract handle from pathname or use product.id
   const productHandle = pathname?.split("/").pop() || product.id || ""
@@ -109,12 +108,11 @@ export function ProductActions({
 
   // Check if we should show size guide
   const sizeGuideInfo = shouldShowSizeGuide(product)
-  const renderableOptions = useMemo(() => getRenderableOptions(product), [product])
 
   // Get stock status for out-of-stock check
   const stockStatus = getStockStatus(resolvedVariant)
   const isOutOfStock = stockStatus.status === "out-of-stock"
-  const preorderVariant = selectedVariant as MedusaProductVariantWithPreorder | undefined
+  const preorderVariant = resolvedVariant as MedusaProductVariantWithPreorder | undefined
   const isPreorderVariant = isPreorder(preorderVariant?.preorder_variant)
   const preorderPrice = resolvePreorderPrice(preorderVariant, priceInfo?.price.currency_code)
   const preorderAvailableDate = preorderVariant?.preorder_variant?.available_date
@@ -240,6 +238,7 @@ export function ProductActions({
                     <button
                         key={value.value}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => updateOption(option.id, value.value)}
                         className={cn(
                             "px-4 py-2 text-sm border rounded-sm font-mono transition-all",
@@ -269,7 +268,19 @@ export function ProductActions({
 
       {/* Add to Cart / Notify Me */}
       <div className="pt-6 border-t">
-        {isOutOfStock ? (
+        {!resolvedVariant && Boolean(product.variants?.length) && (
+          <div className="mb-3 space-y-2">
+            <p className="text-sm text-muted-foreground" role="status">
+              This selection is unavailable. Choose an available option.
+            </p>
+            {renderableOptions.length === 0 && product.variants?.length === 1 && (
+              <Button type="button" variant="outline" onClick={() => onVariantChange(product.variants?.[0])}>
+                Choose available option
+              </Button>
+            )}
+          </div>
+        )}
+        {resolvedVariant && isOutOfStock ? (
           <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
             <NotifyMeButton
               productId={product.id}
@@ -301,7 +312,7 @@ export function ProductActions({
               </Button>
             </div>
 
-            <ProductWishlistButton item={wishlistItem} />
+            {resolvedVariant && <ProductWishlistButton item={wishlistItem} />}
           </div>
         )}
 
@@ -312,7 +323,7 @@ export function ProductActions({
         />
       </div>
 
-      <ProductShippingEstimate variantId={resolvedVariant?.id} />
+      {resolvedVariant && <ProductShippingEstimate variantId={resolvedVariant.id} />}
     </div>
   )
 }
