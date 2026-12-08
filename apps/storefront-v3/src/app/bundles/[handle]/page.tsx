@@ -5,6 +5,7 @@ import { ProductTemplate } from "@/features/product/templates/product-template"
 import { loadProductPageData } from "@/features/product/lib/load-product-page-data"
 import { getBundleLink } from "@/lib/medusa/bundles"
 import { getProductByHandle } from "@/lib/medusa/products"
+import { productCanonicalPath } from "@/lib/seo/site-metadata"
 import { getPricingContext } from "@/lib/medusa/regions.server"
 
 export const revalidate = 3600
@@ -23,10 +24,15 @@ export async function generateMetadata({
     }
   }
 
+  // The bundle route is an alternate entry to the same product.
+  const canonical = productCanonicalPath(handle)
+
   return {
+    alternates: { canonical },
     title: `${product.title} Bundle`,
     description: product.description,
     openGraph: {
+      url: canonical,
       title: `${product.title} Bundle`,
       description: product.description || undefined,
       images: product.thumbnail ? [product.thumbnail] : [],

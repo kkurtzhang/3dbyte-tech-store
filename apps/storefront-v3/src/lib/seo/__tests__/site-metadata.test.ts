@@ -3,6 +3,7 @@ import {
   buildRobotsDirective,
   getSiteUrl,
   isIndexableSiteUrl,
+  productCanonicalPath,
 } from "../site-metadata"
 
 describe("site metadata", () => {
@@ -27,6 +28,10 @@ describe("site metadata", () => {
     expect(isIndexableSiteUrl("http://localhost:3001")).toBe(false)
   })
 
+  it("encodes product handles as one canonical path segment", () => {
+    expect(productCanonicalPath("a/b?x#y")).toBe("/products/a%2Fb%3Fx%23y")
+  })
+
   it("uses the public site URL for metadataBase and social URLs", () => {
     const metadata = buildRootMetadata({
       NEXT_PUBLIC_SITE_URL: "https://store.staging.3dbytetech.com.au/",
@@ -47,9 +52,10 @@ describe("site metadata", () => {
         ],
         siteName: "3D Byte Tech Store",
         type: "website",
-        url: "/",
       })
     )
+    expect(metadata.alternates).toBeUndefined()
+    expect(metadata.openGraph).not.toHaveProperty("url")
     expect(metadata.twitter).toEqual(
       expect.objectContaining({
         card: "summary_large_image",

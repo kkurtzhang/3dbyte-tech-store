@@ -11,16 +11,12 @@ type IncomingBundleLineItem = {
   metadata?: Record<string, unknown> | null;
 };
 
-function getBundleKey(metadata: Record<string, unknown> | null | undefined) {
-  if (typeof metadata?.bundle_key === "string") {
-    return metadata.bundle_key;
-  }
-
-  if (typeof metadata?.bundle_id === "string") {
-    return metadata.bundle_id;
-  }
-
-  return null;
+function getMetadataId(
+  metadata: Record<string, unknown> | null | undefined,
+  field: "bundle_key" | "bundle_id" | "bundle_item_id"
+) {
+  const value = metadata?.[field];
+  return typeof value === "string" && value ? value : null;
 }
 
 function getBundleQuantity(
@@ -47,73 +43,85 @@ export function buildBundleCartAdditionUpdates(
   existingItems: Array<CartLineItem | null> | null | undefined,
   incomingItems: IncomingBundleLineItem[]
 ) {
-  const bundleKey = getBundleKey(incomingItems[0]?.metadata);
-  const bundleId =
-    typeof incomingItems[0]?.metadata?.bundle_id === "string"
-      ? incomingItems[0].metadata.bundle_id
-      : null;
+  const reference = incomingItems[0];
+  const bundleKey = getMetadataId(reference?.metadata, "bundle_key");
+  const bundleId = getMetadataId(reference?.metadata, "bundle_id");
 
-  if (!bundleKey && !bundleId) {
+  if (!reference || (!bundleKey && !bundleId)) {
     return null;
   }
 
-  const existingBundleItems = (existingItems ?? []).filter((item): item is CartLineItem => {
-    if (item === null) {
-      return false;
+  if (incomingItems.some(({ metadata }) =>
+    getMetadataId(metadata, "bundle_key") !== bundleKey ||
+    getMetadataId(metadata, "bundle_id") !== bundleId
+  )) {
+    return null;
+  }
+
+  const existing = (existingItems ?? []).filter(
+    (item): item is CartLineItem => item !== null
+  );
+  const exact = bundleKey
+    ? existing.filter(({ metadata }) =>
+        getMetadataId(metadata, "bundle_key") === bundleKey &&
+        getMetadataId(metadata, "bundle_id") === bundleId
+      )
+    : [];
+  // Never borrow a component from a different keyed configuration. An old
+  // unkeyed group is usable only when it unambiguously matches the whole kit.
+  const candidates = exact.length ? exact : bundleId
+    ? existing.filter(({ metadata }) =>
+        !getMetadataId(metadata, "bundle_key") &&
+        getMetadataId(metadata, "bundle_id") === bundleId
+      )
+    : [];
+  if (candidates.length !== incomingItems.length) {
+    return null;
+  }
+
+  const matchedItems: CartLineItem[] = [];
+  const matchedIds = new Set<string>();
+  const incomingBundleQuantity =
+    typeof reference.metadata?.bundle_quantity === "number"
+      ? reference.metadata.bundle_quantity
+      : 1;
+  if (!(incomingBundleQuantity > 0)) return null;
+
+  let currentBundleQuantity: number | undefined;
+  for (const incoming of incomingItems) {
+    const slot = getMetadataId(incoming.metadata, "bundle_item_id");
+    const matches = candidates.filter(({ variant_id, metadata }) =>
+      variant_id === incoming.variant_id &&
+      (!slot || getMetadataId(metadata, "bundle_item_id") === slot)
+    );
+    if (matches.length !== 1 || matchedIds.has(matches[0].id)) {
+      return null;
     }
 
-    const existingBundleKey = getBundleKey(item.metadata);
-    const existingBundleId =
-      typeof item.metadata?.bundle_id === "string" ? item.metadata.bundle_id : null;
+    const matched = matches[0];
+    const perBundleQuantity = typeof incoming.metadata?.bundle_item_quantity === "number"
+      ? incoming.metadata.bundle_item_quantity
+      : incoming.quantity / incomingBundleQuantity;
+    const bundleQuantity = getBundleQuantity(matched, perBundleQuantity);
+    if (!(perBundleQuantity > 0) ||
+        matched.quantity !== bundleQuantity * perBundleQuantity ||
+        (currentBundleQuantity !== undefined && currentBundleQuantity !== bundleQuantity)) {
+      return null;
+    }
 
-    return existingBundleKey === bundleKey || (bundleId !== null && existingBundleId === bundleId);
-  });
-
-  if (!existingBundleItems.length) {
-    return null;
+    currentBundleQuantity = bundleQuantity;
+    matchedItems.push(matched);
+    matchedIds.add(matched.id);
   }
 
-  const matchedItems = incomingItems.map((incomingItem) => {
-    const incomingBundleItemId =
-      typeof incomingItem.metadata?.bundle_item_id === "string"
-        ? incomingItem.metadata.bundle_item_id
-        : null;
-
-    return existingBundleItems.find((existingItem) => {
-      if (existingItem.variant_id !== incomingItem.variant_id) {
-        return false;
-      }
-
-      if (!incomingBundleItemId) {
-        return true;
-      }
-
-      return existingItem.metadata?.bundle_item_id === incomingBundleItemId;
-    });
-  });
-
-  if (matchedItems.some((item) => !item)) {
-    return null;
-  }
-
-  const referenceIncomingItem = incomingItems[0];
-  const referenceMatchedItem = matchedItems[0]!;
-  const perBundleQuantity =
-    typeof referenceIncomingItem.metadata?.bundle_item_quantity === "number"
-      ? referenceIncomingItem.metadata.bundle_item_quantity
-      : referenceIncomingItem.quantity;
-  const currentBundleQuantity = getBundleQuantity(
-    referenceMatchedItem,
-    perBundleQuantity
-  );
-  const incomingBundleQuantity =
-    typeof referenceIncomingItem.metadata?.bundle_quantity === "number"
-      ? referenceIncomingItem.metadata.bundle_quantity
-      : 1;
+  if (currentBundleQuantity === undefined) return null;
   const nextBundleQuantity = currentBundleQuantity + incomingBundleQuantity;
 
-  return incomingItems.map((incomingItem, index) => {
-    const existingItem = matchedItems[index]!;
+  return incomingItems.map<{
+    selector: { id: string };
+    data: { quantity: number; metadata: Record<string, unknown> };
+  }>((incomingItem, index) => {
+    const existingItem = matchedItems[index];
 
     return {
       selector: {

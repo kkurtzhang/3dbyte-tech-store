@@ -401,4 +401,53 @@ describe("bundle cart helpers", () => {
       },
     ]);
   });
+
+  describe("adding a bundle when another selection shares a component", () => {
+    const base = "bundle_123";
+    const selection = (colour: string, legacy = false) =>
+      [["cloth", "cloth_variant"], ["spool", colour]].map(([slot, variant]) => ({
+        variant_id: variant,
+        quantity: 1,
+        metadata: {
+          bundle_id: base,
+          ...(!legacy && { bundle_key: `${base}:cloth:cloth_variant|spool:${colour}` }),
+          bundle_item_id: slot,
+          bundle_item_quantity: 1,
+          bundle_quantity: 1,
+        },
+      }));
+    const lines = (colour: string, legacy = false) => selection(colour, legacy)
+      .map((line, i) => ({ ...line, id: `${colour}-${i}` }));
+
+    it.each([false, true])("updates only the exact White group in either order (%s)", (reverse) => {
+      const blue = lines("blue");
+      const white = lines("white");
+      const existing = reverse ? [...white, ...blue] : [...blue, ...white];
+      const updates = buildBundleCartAdditionUpdates(existing, selection("white"));
+      expect(updates?.map(({ selector, data }) => [selector.id, data.quantity, data.metadata.bundle_quantity]))
+        .toEqual([["white-0", 2, 2], ["white-1", 2, 2]]);
+      expect(updates?.every(({ data }) => data.metadata.bundle_key === white[0].metadata.bundle_key))
+        .toBe(true);
+    });
+
+    it("does not borrow a shared component to complete a partial configured group", () => {
+      expect(buildBundleCartAdditionUpdates([...lines("blue"), lines("white")[1]], selection("white")))
+        .toBeNull();
+    });
+
+    it("can adopt a complete legacy selection without touching a different configured group", () => {
+      const updates = buildBundleCartAdditionUpdates([...lines("blue"), ...lines("white", true)], selection("white"));
+      expect(updates?.map(({ selector }) => selector.id)).toEqual(["white-0", "white-1"]);
+      expect(updates?.[0].data.metadata.bundle_key).toBe(selection("white")[0].metadata.bundle_key);
+    });
+
+    it("does not guess between ambiguous or quantity-mismatched legacy lines", () => {
+      expect(buildBundleCartAdditionUpdates([...lines("blue", true), ...lines("white", true)], selection("white")))
+        .toBeNull();
+      const broken = lines("white", true);
+      broken[1].quantity = 3;
+      expect(buildBundleCartAdditionUpdates(broken, selection("white"))).toBeNull();
+    });
+  });
+
 });

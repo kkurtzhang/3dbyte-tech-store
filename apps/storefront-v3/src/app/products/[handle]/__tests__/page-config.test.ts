@@ -42,6 +42,8 @@ describe("product detail route config", () => {
     ).resolves.toEqual(
       expect.objectContaining({
         title: "Polymaker PETG Black 1kg",
+        alternates: { canonical: "/products/polymaker-petg-black" },
+        openGraph: expect.objectContaining({ url: "/products/polymaker-petg-black" }),
       })
     )
   })
