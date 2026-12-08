@@ -209,6 +209,77 @@ jobs:
           curl --retry 5 --retry-connrefused --fail --silent http://127.0.0.1:9031/health
           pnpm exec playwright test tests/e2e/homepage.spec.ts tests/e2e/commerce-only.spec.ts
 
+  commerce-medusa-contract:
+    name: commerce-medusa-contract
+    if: github.event_name == 'pull_request' && github.base_ref == 'release/commerce-only'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: commerce-contract
+    services:
+      contract-postgres:
+        image: postgres:16-alpine
+        env:
+          # Disposable local fixture credential. Never a deployment credential.
+          POSTGRES_PASSWORD: contract-fixture-only
+        ports:
+          - 127.0.0.1:65442:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: commerce-contract
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Verify installed Medusa version
+        run: |
+          pnpm --filter=@3dbyte-tech-store/backend exec node -e '
+            const { strictEqual } = require("node:assert");
+            const expected = require("./package.json").dependencies["@medusajs/medusa"];
+            const installed = require("./node_modules/@medusajs/medusa/package.json").version;
+            strictEqual(installed, expected);
+            console.log("Installed Medusa:", installed, "on", process.version);
+          '
+          git rev-parse HEAD
+      - name: Test the bundle and preorder HTTP contracts with synthetic data
+        env:
+          DB_HOST: localhost
+          DB_PORT: "65442"
+          DB_USERNAME: postgres
+          DB_PASSWORD: contract-fixture-only
+          MEDUSA215_CONTRACT_FIXTURE: "1"
+          MEDUSA215_LOOPBACK_GUARD: "1"
+          MEDUSA_DISABLE_TELEMETRY: "1"
+        run: |
+          export TMPDIR="$(realpath ../..)/tmp/medusa-commerce-contract"
+          mkdir -p "$TMPDIR"
+          result="$TMPDIR/jest-contract-results.json"
+          pnpm --filter=@3dbyte-tech-store/backend test:integration:http \
+            --runTestsByPath integration-tests/http/medusa215-contracts-http.spec.ts \
+            --json --outputFile="$result"
+          node - "$result" <<'NODE'
+          const { readFileSync } = require("node:fs");
+          const { strictEqual } = require("node:assert");
+          const results = JSON.parse(readFileSync(process.argv[2], "utf8"));
+          strictEqual(results.numPassedTestSuites, 1);
+          const assertions = results.testResults.flatMap((suite) => suite.assertionResults);
+          for (const title of [
+            "migrates disposable data and returns supported product/cart contracts",
+            "keeps separate configurations and validates bundle stock and order totals",
+          ]) {
+            const test = assertions.find((assertion) => assertion.title === title);
+            strictEqual(test?.status, "passed", "Expected passing HTTP contract: " + title);
+            console.log("Passed:", title);
+          }
+          NODE
+
   security-scan:
     name: security-scan
     runs-on: ubuntu-latest
