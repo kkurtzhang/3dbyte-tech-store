@@ -4,6 +4,7 @@ import { ProductTemplate } from "@/features/product/templates/product-template"
 import { loadProductPageData } from "@/features/product/lib/load-product-page-data"
 import { Metadata } from "next"
 import type { ProductSourceContext } from "@/features/product/lib/product-detail-content"
+import { productCanonicalPath } from "@/lib/seo/site-metadata"
 import { getPricingContext } from "@/lib/medusa/regions.server"
 
 // Revalidate every hour
@@ -31,10 +32,14 @@ export async function generateMetadata({
     }
   }
 
+  const canonical = productCanonicalPath(handle)
+
   return {
+    alternates: { canonical },
     title: product.title,
     description: product.description,
     openGraph: {
+      url: canonical,
       title: product.title,
       description: product.description || undefined,
       images: product.thumbnail ? [product.thumbnail] : [],

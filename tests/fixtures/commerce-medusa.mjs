@@ -112,7 +112,9 @@ createServer(async (req, res) => {
   const handle = url.searchParams.get('handle[]') ?? url.searchParams.get('handle')
   const catalog = handle
     ? [product, filament].filter((entry) => entry.handle === handle)
-    : url.searchParams.get('fields')?.includes('*bundle') ? [product] : []
+    : url.searchParams.get('fields') === 'handle'
+      ? [product, filament]
+      : url.searchParams.get('fields')?.includes('*bundle') ? [product] : []
   const routes = {
     '/health': { ready: true },
     '/store/regions': { regions: [region], count: 1 },
