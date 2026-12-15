@@ -75,6 +75,9 @@ module.exports = defineConfig({
   http: { storeCors: "http://127.0.0.1", adminCors: "http://127.0.0.1", authCors: "http://127.0.0.1",
     jwtSecret: "synthetic-contract-fixture", cookieSecret: "synthetic-contract-fixture" } },
  admin: { disable: true }, modules: [
+  { resolve: "@medusajs/medusa/locking", options: { providers: [
+    { resolve: "@medusajs/medusa/locking-postgres", id: "locking-postgres", is_default: true },
+  ] } },
   { resolve: ${JSON.stringify(path.join(backend, "src/modules/bundled-product"))} },
   { resolve: ${JSON.stringify(path.join(backend, "src/modules/preorder"))} },
  ]
@@ -439,7 +442,7 @@ module.exports = defineConfig({
           );
       });
 
-      it("keeps separate configurations and validates bundle stock and order totals", async () => {
+      it("keeps bundle choices, stock and totals consistent through checkout retries", async () => {
         const container = getContainer();
         const { result: channels } = await createSalesChannelsWorkflow(
           container,
@@ -666,6 +669,7 @@ module.exports = defineConfig({
           {
             region_id: regions[0].id,
             sales_channel_id: channels[0].id,
+            email: "checkout@example.invalid",
             shipping_address: { country_code: "au", province: "vic", postal_code: "3000" },
           },
           { headers },
@@ -772,7 +776,40 @@ module.exports = defineConfig({
         expect(await snapshot()).toEqual(beforeShortage);
         await checkTotal(4);
 
+        // A recoverable checkout error must not leave this cart stuck.
+        const cartId = cartWithChoices.data.cart.id;
+        const complete = () =>
+          api.post(`${selectedCartPath}/complete-preorder`, {}, { headers });
+        const orderLinks = async () =>
+          (await dbConnection.raw(
+            "select order_id from order_cart where cart_id = ? and deleted_at is null",
+            [cartId],
+          )).rows;
+        await expect(complete()).rejects.toMatchObject({
+          response: { status: 400, data: { message: expect.stringMatching(/payment sessions/i) } },
+        });
+        expect(await orderLinks()).toHaveLength(0);
 
+        // Medusa's built-in test provider: no external payment service.
+        const { data: { cart } } = await api.get(selectedCartPath, { headers });
+        const collectionId = cart.payment_collection.id;
+        await api.post(
+          `/store/payment-collections/${collectionId}/payment-sessions`,
+          { provider_id: "pp_system_default" },
+          { headers },
+        );
+
+        const [first, retry] = await Promise.all([complete(), complete()]);
+        const orderId = first.data.order.id;
+        expect(orderId).toMatch(/^order_/);
+        expect(retry.data.order.id).toBe(orderId);
+        expect((await complete()).data.order.id).toBe(orderId);
+        expect(await orderLinks()).toEqual([{ order_id: orderId }]);
+        const payments = await dbConnection.raw(
+          "select id from payment where payment_collection_id = ? and deleted_at is null",
+          [collectionId],
+        );
+        expect(payments.rows).toHaveLength(1);
       });
     },
   });

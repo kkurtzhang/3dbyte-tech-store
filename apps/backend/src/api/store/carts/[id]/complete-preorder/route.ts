@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError, Modules } from "@medusajs/framework/utils";
 import { updateProductsWorkflow } from "@medusajs/medusa/core-flows";
@@ -74,6 +75,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const { result } = await completeCartPreorderWorkflow(req.scope).run({
     input: {
       cart_id: id,
+      lock_owner_id: randomUUID(),
     },
   });
   const order =
