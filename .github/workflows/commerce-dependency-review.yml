@@ -1,0 +1,56 @@
+name: commerce-dependency-review
+
+on:
+  pull_request:
+    branches: [test/commerce-pinned-medusa-review]
+    types: [opened, reopened, synchronize, converted_to_draft]
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-release-images:
+    name: ARM64 release images (local verification)
+    if: >-
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - name: Verify exact approved draft and base
+        env:
+          EXPECTED_BASE_SHA: 8a34c2f505249d663f1c838ce59cd46336a29f62
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const assert = require('node:assert/strict')
+          const event = require(process.env.GITHUB_EVENT_PATH)
+          const pr = event.pull_request
+          assert.equal(event.repository.full_name, process.env.GITHUB_REPOSITORY)
+          assert.equal(pr.draft, true)
+          assert.equal(pr.head.repo.full_name, process.env.GITHUB_REPOSITORY)
+          assert.equal(pr.base.repo.full_name, process.env.GITHUB_REPOSITORY)
+          assert.equal(pr.head.ref, 'review/commerce-dependency-remediation')
+          assert.equal(pr.base.ref, 'test/commerce-pinned-medusa-review')
+          assert.equal(pr.base.sha, process.env.EXPECTED_BASE_SHA)
+          assert.match(pr.head.sha, /^[0-9a-f]{40}$/)
+          NODE
+
+      - name: Check out the exact draft commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 3
+
+      - name: Verify commit and build and inspect images locally
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_BASE_SHA: 8a34c2f505249d663f1c838ce59cd46336a29f62
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+          git merge-base --is-ancestor "$EXPECTED_BASE_SHA" "$EXPECTED_HEAD_SHA"
+          printf 'Testing draft commit %s on base %s\n' "$EXPECTED_HEAD_SHA" "$EXPECTED_BASE_SHA"
+          bash scripts/security/check-commerce-arm64-images.sh

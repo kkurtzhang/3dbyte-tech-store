@@ -2,7 +2,7 @@ name: environment-policy
 
 on:
   pull_request:
-    branches: [main, staging, release/commerce-only]
+    branches: [main, staging, release/commerce-only, test/commerce-pinned-medusa-review]
   push:
     branches: [main, staging, release/commerce-only, build/containerize-monorepo]
 
@@ -12,6 +12,12 @@ permissions:
 jobs:
   address-reindex-policy:
     name: address-reindex-policy
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     env:
       TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}

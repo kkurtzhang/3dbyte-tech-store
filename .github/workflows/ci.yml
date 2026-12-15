@@ -2,7 +2,7 @@ name: ci
 
 on:
   pull_request:
-    branches: [main, staging, release/commerce-only]
+    branches: [main, staging, release/commerce-only, test/commerce-pinned-medusa-review]
   push:
     branches: [main, staging, release/commerce-only]
 
@@ -16,6 +16,12 @@ env:
 jobs:
   deployment-config:
     name: deployment-config
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +43,12 @@ jobs:
 
   lint:
     name: lint
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,6 +64,12 @@ jobs:
 
   type-check:
     name: type-check
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +88,12 @@ jobs:
 
   test:
     name: test
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     services:
       consent-postgres:
@@ -119,6 +143,12 @@ jobs:
 
   build:
     name: build
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     env:
       NODE_ENV: production
@@ -166,6 +196,12 @@ jobs:
 
   e2e-smoke:
     name: e2e-smoke
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     # Playwright 1.58 supports Chromium dependencies on Ubuntu 24.04.
     runs-on: ubuntu-24.04
     env:
@@ -211,7 +247,12 @@ jobs:
 
   commerce-medusa-contract:
     name: commerce-medusa-contract
-    if: github.event_name == 'pull_request' && github.base_ref == 'release/commerce-only'
+    if: >-
+      (github.event_name == 'pull_request' && github.base_ref == 'release/commerce-only') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -282,6 +323,12 @@ jobs:
 
   security-scan:
     name: security-scan
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
