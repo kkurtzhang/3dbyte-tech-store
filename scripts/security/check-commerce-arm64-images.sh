@@ -29,7 +29,7 @@ for app in cms backend; do
       const built = app === "cms"
         ? ["dist/build/index.html", "dist/src/index.js"]
         : ["public/admin/index.html", "medusa-config.js"]
-      if (app === "cms") assert.equal(process.versions.node, pinned)
+      assert.equal(process.versions.node, pinned)
       for (const path of built) assert.ok(fs.statSync(path).size > 0, path)
       console.log(app + " image: arm64, Node " + process.versions.node + ", built Admin and app artifacts present")
     ' "$app" "$node_version"
