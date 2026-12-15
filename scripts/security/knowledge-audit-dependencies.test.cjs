@@ -30,11 +30,12 @@ const sharp = require(sharpRoot);
 const semver = require(
   createRequire(path.join(sharpRoot, "package.json")).resolve("semver"),
 );
-const sdk = consumer("apps/cms", [
-  "@strapi/strapi",
-  "@strapi/core",
-  "@modelcontextprotocol/sdk",
-]);
+const strapiCore = consumer("apps/cms", ["@strapi/strapi", "@strapi/core"]);
+const mcpServerPackage = require(path.join(
+  consumer("apps/cms", ["@strapi/strapi", "@strapi/core", "@modelcontextprotocol/server"]),
+  "package.json",
+));
+const mcpServer = createRequire(path.join(strapiCore, "package.json")).resolve("@modelcontextprotocol/server");
 
 test("locked concurrently consumer rejects line terminators after shell comments", () => {
   for (const separator of ["\n", "\r", "\u2028", "\u2029"]) {
@@ -69,87 +70,83 @@ test("Strapi sharp consumer uses the patched native SVG library and still transf
   assert.equal((await sharp(data).metadata()).width, 2);
 });
 
-test("MCP OAuth refuses issuer-bound client credentials before preparing or sending a token request", async () => {
-  const { fetchToken } = require(path.join(sdk, "dist/cjs/client/auth.js"));
-  const trusted = "https://trusted.example";
-  let preparations = 0;
-  const calls = [];
-  const provider = {
-    clientMetadata: {
-      redirect_uris: [],
-      token_endpoint_auth_method: "client_secret_basic",
-    },
-    clientInformation: () => ({
-      client_id: "fixture",
-      client_secret: "fixture-secret",
-      issuer: trusted,
-    }),
-    prepareTokenRequest: () => {
-      preparations++;
-      return new URLSearchParams({ grant_type: "client_credentials" });
-    },
-  };
-  const fetchFn = async (url, init) => {
-    calls.push({
-      url: String(url),
-      authorization: new Headers(init.headers).get("authorization"),
-    });
-    return Response.json({
-      access_token: "fixture-token",
-      token_type: "Bearer",
-    });
-  };
-  await assert.rejects(
-    fetchToken(provider, "https://other.example", {
-      metadata: {
-        issuer: "https://other.example",
-        token_endpoint: "https://other.example/token",
-      },
-      fetchFn,
-    }),
-    /issuer|authorization server/i,
-  );
-  assert.equal(preparations, 0);
-  assert.deepEqual(calls, []);
-  const token = await fetchToken(provider, trusted, {
-    metadata: { issuer: trusted, token_endpoint: `${trusted}/token` },
-    fetchFn,
-  });
-  assert.equal(token.access_token, "fixture-token");
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, `${trusted}/token`);
-  assert.equal(
-    calls[0].authorization,
-    `Basic ${Buffer.from("fixture:fixture-secret").toString("base64")}`,
-  );
+test("Strapi moved off the v1 MCP client SDK and uses the pinned split server", () => {
+  const lock = fs.readFileSync(path.join(repo, "pnpm-lock.yaml"), "utf8");
+  assert.doesNotMatch(lock, /^ {2}['"]?@modelcontextprotocol\/sdk@\d/m);
+  assert.equal(mcpServerPackage.version, "2.3.1");
 });
 
-test("Strapi's SDK server contract still serves an in-memory tool without HTTP or OAuth", async () => {
-  const { McpServer } = require(path.join(sdk, "dist/cjs/server/mcp.js"));
-  const { Client } = require(path.join(sdk, "dist/cjs/client/index.js"));
-  const { InMemoryTransport } = require(path.join(sdk, "dist/cjs/inMemory.js"));
-  const z = require(
-    createRequire(path.join(sdk, "package.json")).resolve("zod"),
-  );
+test("the installed MCP server refuses credentials outside its resource or scope", async () => {
+  const { requireBearerAuth } = require(mcpServer);
+  const resource = new URL("https://fixture.example.invalid/mcp");
+  let authInfo;
+  const gate = requireBearerAuth({
+    expectedResource: resource,
+    requiredScopes: ["mcp"],
+    verifier: { verifyAccessToken: async () => authInfo },
+  });
+  assert.equal((await gate(new Request(resource))).status, 401);
+  const authorization = new Request(resource, {
+    headers: { authorization: "Bearer fixture-only" },
+  });
+  const valid = {
+    token: "fixture-only",
+    clientId: "fixture-client",
+    scopes: ["mcp"],
+    expiresAt: Math.floor(Date.now() / 1000) + 120,
+    resource,
+  };
+  authInfo = { ...valid, resource: new URL("https://other.example.invalid/mcp") };
+  assert.equal((await gate(authorization)).status, 401);
+  authInfo = { ...valid, scopes: [] };
+  assert.equal((await gate(authorization)).status, 403);
+  authInfo = valid;
+  assert.deepEqual(await gate(authorization), valid);
+});
+
+test("Strapi's installed MCP server serves an in-memory tool without HTTP or OAuth", async () => {
+  const { McpServer, InMemoryTransport, LATEST_PROTOCOL_VERSION } = require(mcpServer);
+  const z = require(createRequire(path.join(strapiCore, "package.json")).resolve("zod"));
   const server = new McpServer({ name: "fixture-server", version: "1" });
   server.registerTool(
     "reference_fixture",
-    { inputSchema: { topic: z.string() } },
+    { inputSchema: z.object({ topic: z.string() }) },
     async ({ topic }) => ({
       content: [{ type: "text", text: `Reference: ${topic}` }],
     }),
   );
-  const client = new Client({ name: "fixture-client", version: "1" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+  const [client, serverTransport] = InMemoryTransport.createLinkedPair();
+  let nextId = 1;
+  const rpc = (method, params) =>
+    new Promise((ok, bad) => {
+      const id = nextId++;
+      const deadline = setTimeout(() => bad(Error("Timed out: " + method)), 3000);
+      client.onmessage = (response) => {
+        if (response.id !== id) return;
+        clearTimeout(deadline);
+        if (response.error) bad(Error(response.error.message));
+        else ok(response.result);
+      };
+      client.send({ jsonrpc: "2.0", id, method, params }).catch((e) => {
+        clearTimeout(deadline);
+        bad(e);
+      });
+    });
   try {
     await server.connect(serverTransport);
-    await client.connect(clientTransport);
-    const result = await client.callTool({
+    await client.start();
+    const init = await rpc("initialize", {
+      protocolVersion: LATEST_PROTOCOL_VERSION,
+      capabilities: {},
+      clientInfo: { name: "fixture-client", version: "1" },
+    });
+    assert.equal(init.serverInfo.name, "fixture-server");
+    await client.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+    const output = await rpc("tools/call", {
       name: "reference_fixture",
       arguments: { topic: "variant unknown" },
     });
-    assert.deepEqual(result.content, [
+    assert.deepEqual(output.content, [
       { type: "text", text: "Reference: variant unknown" },
     ]);
   } finally {

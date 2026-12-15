@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Lint active storefront
@@ -59,7 +59,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Type-check shared TypeScript packages
@@ -94,7 +94,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Test installed dependency security regressions
@@ -154,7 +154,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Build Medusa
@@ -189,7 +189,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
@@ -235,7 +235,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Verify installed Medusa version
@@ -298,7 +298,7 @@ jobs:
         run: gitleaks dir . --config .gitleaks.toml --redact --exit-code 1
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Block high and critical dependency advisories
