@@ -1,6 +1,7 @@
 "use server"
 
 import { cookies } from "next/headers"
+import { paymentProof } from "@/features/checkout/stripe-return-proof"
 import {
   updateCart,
   addShippingMethod,
@@ -239,6 +240,12 @@ export async function initPaymentSessionAction() {
     const paymentCollection =
       paymentCollectionResponse?.payment_collection ?? paymentCollectionResponse
 
+    // Only a session created for this browser's cart may resume after a redirect.
+    try {
+      cookieStore.set(paymentProof(cartId, paymentCollection))
+    } catch {
+      return { success: false, error: "Unable to verify the payment session. Please contact support." }
+    }
     return { success: true, paymentCollection }
   } catch (error: unknown) {
     return { success: false, error: getPaymentSetupErrorMessage(error) }
