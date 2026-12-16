@@ -17,6 +17,7 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.base.repo.full_name == github.repository &&
       github.head_ref == 'review/commerce-preview-preflight' &&
+      github.event.pull_request.head.sha == 'f8bae086ba6f77df9961c98f190cf2485ae06e21' &&
       github.event.pull_request.base.sha == 'eb25f3744fb75bfbca97bb4bec12b5898dd8975d'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 50

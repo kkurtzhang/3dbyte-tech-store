@@ -1,0 +1,18 @@
+{
+  "dedicated_preview_uuid": "<exact dedicated Coolify application UUID>",
+  "raw_project_build_and_runtime": "<same exact UUID, verified in both settings>",
+  "coolify_settings": {
+    "is_raw_compose_deployment_enabled": true,
+    "connect_to_docker_network": false,
+    "is_auto_deploy_enabled": false,
+    "is_preview_deployments_enabled": false,
+    "has_domains_or_routes": false,
+    "has_custom_commands": false
+  },
+  "excluded": {
+    "projects": ["<actual protected staging and production Compose projects>"],
+    "networks": ["<actual protected staging and production networks>"],
+    "volumes": ["<actual protected staging and production volumes>"],
+    "databases": ["<actual protected staging and production database names>"]
+  }
+}
