@@ -51,14 +51,19 @@ function getRuntimeName(env: RuntimeEnv) {
   return (env.APP_ENV || env.NODE_ENV || "development").toLowerCase();
 }
 
+export const isCommercePreview = (env: RuntimeEnv = process.env) =>
+  env.APP_ENV?.trim().toLowerCase() === "commerce-preview";
+
 function isProductionLike(env: RuntimeEnv) {
   const appEnv = env.APP_ENV?.toLowerCase();
-
-  if (appEnv) {
-    return appEnv === "staging" || appEnv === "production";
-  }
-
-  return env.NODE_ENV === "production";
+  // An isolated preview is a production build, not a development runtime.
+  // A deployment label may keep staging strict, but cannot relax release builds.
+  return (
+    env.NODE_ENV === "production" ||
+    appEnv === "staging" ||
+    appEnv === "production" ||
+    isCommercePreview(env)
+  );
 }
 
 function parseCorsOrigins(value: string | undefined) {

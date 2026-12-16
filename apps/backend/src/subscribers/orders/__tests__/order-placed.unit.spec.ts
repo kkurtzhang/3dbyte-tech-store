@@ -218,6 +218,19 @@ describe("orderPlacedHandler", () => {
     expect(createNotifications).not.toHaveBeenCalled();
   });
 
+  it("does not send order email in commerce preview even with configured providers", async () => {
+    process.env.APP_ENV = "commerce-preview";
+    process.env.ORDER_EMAILS_ENABLED = "true";
+    process.env.MAILDEV_ENABLED = "true";
+    process.env.RESEND_API_KEY = "synthetic-api-key";
+    process.env.RESEND_FROM_EMAIL = "preview@example.invalid";
+
+    const { args, createNotifications, resolve } = createArgs();
+    await orderPlacedHandler(args as never);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(createNotifications).not.toHaveBeenCalled();
+  });
+
   it("allows production order emails when Resend is configured", async () => {
     process.env.NODE_ENV = "production";
     process.env.ORDER_EMAILS_ENABLED = "true";

@@ -1,6 +1,20 @@
 import { getResendNotificationProvider } from "../config";
 
 describe("getResendNotificationProvider", () => {
+  it("does not register Resend in commerce preview", () => {
+    expect(getResendNotificationProvider({
+      APP_ENV: "commerce-preview",
+      REQUIRE_MAIL_CONFIGURATION: "true", RESEND_ENABLED: "true",
+      RESEND_API_KEY: "synthetic-api-key", RESEND_FROM_EMAIL: "sender@example.invalid",
+    })).toBeUndefined();
+  });
+
+  it.each(["staging", "production"])("requires Compose mail values in %s", (mode) => {
+    expect(() => getResendNotificationProvider({
+      APP_ENV: mode, REQUIRE_MAIL_CONFIGURATION: "true",
+    })).toThrow("RESEND_API_KEY and RESEND_FROM_EMAIL are required outside commerce preview");
+  });
+
   it("stays disabled when Resend credentials are incomplete", () => {
     expect(
       getResendNotificationProvider({

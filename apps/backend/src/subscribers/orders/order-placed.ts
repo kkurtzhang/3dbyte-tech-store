@@ -2,6 +2,7 @@ import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
 
 import { renderOrderPlacedEmail } from "../../emails/renderers/order-placed";
 import type { OrderPlacedEmailOrder } from "../../emails/types";
+import { isCommercePreview } from "../../lib/medusa-runtime-config";
 import {
   extractPaymentMethodId,
   retrieveStripePaymentMethod,
@@ -126,6 +127,7 @@ export const areOrderEmailsEnabled = (
   env: Partial<Record<string, string | undefined>> = process.env,
 ): boolean => {
   return (
+    !isCommercePreview(env) &&
     isOrderEmailFlagEnabled(env) && isCompatibleEmailProviderConfigured(env)
   );
 };

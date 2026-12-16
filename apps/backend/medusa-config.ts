@@ -7,7 +7,7 @@ import {
 } from "@medusajs/framework/utils";
 import { customSchema } from "./src/custom-index-schema";
 import { generateOrderCustomDisplayId } from "./src/lib/order-display-id";
-import { buildMedusaHttpConfig } from "./src/lib/medusa-runtime-config";
+import { buildMedusaHttpConfig, isCommercePreview } from "./src/lib/medusa-runtime-config";
 import { getAdminFeedNotificationProvider } from "./src/modules/admin-feed-notification/config";
 import { getMaildevNotificationProvider } from "./src/modules/maildev-notification/config";
 import { getResendNotificationProvider } from "./src/modules/resend-notification/config";
@@ -15,8 +15,13 @@ import { getResendNotificationProvider } from "./src/modules/resend-notification
 loadEnv(process.env.NODE_ENV || "development", process.cwd());
 
 const maildevNotificationProvider = getMaildevNotificationProvider();
-const emailNotificationProvider =
-  getResendNotificationProvider() || maildevNotificationProvider;
+const emailNotificationProvider = isCommercePreview()
+  ? {
+      resolve: "./src/modules/preview-mail-notification",
+      id: "preview-mail",
+      options: { channels: ["email"] },
+    }
+  : getResendNotificationProvider() || maildevNotificationProvider;
 const notificationProviders = [
   getAdminFeedNotificationProvider(),
   ...(emailNotificationProvider ? [emailNotificationProvider] : []),
