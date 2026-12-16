@@ -1,0 +1,70 @@
+name: Combined commerce ARM64 review
+
+on:
+  pull_request:
+    branches: [review/commerce-dependency-remediation]
+    types: [opened, reopened, synchronize, converted_to_draft]
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-local-smoke:
+    if: >-
+      github.repository == 'kkurtzhang/3dbyte-tech-store' &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.repo.full_name == github.repository &&
+      github.head_ref == 'review/commerce-combined-arm64' &&
+      github.event.pull_request.base.sha == '0c61aa5ef6935e62b5cf769d6b35302984fc54a7'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      REVIEW_BASE: 0c61aa5ef6935e62b5cf769d6b35302984fc54a7
+      REVIEW_PARENT_TREE: 88aa64d07aaf2271d0107ef4a4ad60a5c356c3d8
+    steps:
+      - name: Verify exact review event
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH));
+          const pr = event.pull_request;
+          assert.equal(process.env.GITHUB_EVENT_NAME, 'pull_request');
+          assert.equal(event.repository.full_name, 'kkurtzhang/3dbyte-tech-store');
+          assert.equal(pr.draft, true);
+          assert.equal(pr.head.repo.full_name, event.repository.full_name);
+          assert.equal(pr.base.repo.full_name, event.repository.full_name);
+          assert.equal(pr.head.ref, 'review/commerce-combined-arm64');
+          assert.equal(pr.base.ref, 'review/commerce-dependency-remediation');
+          assert.equal(pr.base.sha, process.env.REVIEW_BASE);
+          assert.match(pr.head.sha, /^[0-9a-f]{40}$/);
+          NODE
+      - name: Read the candidate without persisting credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Check that the candidate only adds this verification
+        env:
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EVENT_HEAD"
+          parent="$(git show -s --format=%P HEAD)"
+          [[ "$parent" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git show -s --format=%P "$parent")" = "$REVIEW_BASE"
+          test "$(git rev-parse "$parent^{tree}")" = "$REVIEW_PARENT_TREE"
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/qa/commerce-combined-arm64.sh\nA\t.github/workflows/commerce-combined-arm64.yml')"
+          test -z "$(git status --porcelain)"
+      - name: Build and inspect release images locally without publishing
+        run: bash scripts/security/check-commerce-arm64-images.sh
+      - name: Boot release containers against disposable internal fixtures
+        run: bash .github/qa/commerce-combined-arm64.sh images
+      - name: Use the pinned Node.js version for source contracts
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Test ordinary checkout and filament contracts on ARM64
+        run: bash .github/qa/commerce-combined-arm64.sh contracts
