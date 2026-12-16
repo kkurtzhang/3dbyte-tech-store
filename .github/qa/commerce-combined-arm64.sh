@@ -116,7 +116,10 @@ check_http() {
 }
 
 images() {
-  local sha pg_pass image expected_cmd
+  local sha pg_pass image expected_cmd preview_env=
+  if [[ "${1:-}" == preview ]]; then
+    preview_env=$'APP_ENV=commerce-preview\nREQUIRE_MAIL_CONFIGURATION=true\nORDER_EMAILS_ENABLED=false\nMAILDEV_ENABLED=false'
+  fi
   sha="$(git rev-parse --short=12 HEAD)"
   pg_pass="$(openssl rand -hex 24)"
   mkdir -p "$temp/env"
@@ -124,6 +127,7 @@ images() {
   # Dummy integration settings point at this internal network or dead loopback.
   # Fresh, non-reusable values are only for the lifetime of these containers.
   cat > "$temp/env/backend" <<EOF
+${preview_env}
 NODE_ENV=production
 DATABASE_URL=postgres://fixture:$pg_pass@postgres:5432/medusa?sslmode=disable
 REDIS_URL=redis://redis:6379/0
@@ -151,6 +155,7 @@ STRIPE_SECRET_KEY=sk_test_fixture_not_a_real_key
 STRIPE_WEBHOOK_SECRET=whsec_fixture_not_a_real_secret
 EOF
   cat > "$temp/env/cms" <<EOF
+${preview_env}
 NODE_ENV=production
 HOST=0.0.0.0
 PORT=1337
@@ -218,11 +223,70 @@ EOF
   wait_http 75 "$backend" 9000 /app html
   wait_http 180 "$cms" 1337 /_health text
   wait_http 75 "$cms" 1337 /admin html
+  if [[ "${1:-}" == preview ]]; then
+    wait_http 75 "$cms" 1337 /admin/init text
+    preview_checks
+  fi
   test "$(docker exec "$pg" psql -U fixture -d medusa -Atqc "select to_regclass('public.shopping_cart_grant') is not null and to_regclass('public.shopping_cart_operation') is not null")" = t
   test "$(docker exec "$pg" psql -U fixture -d strapi -Atqc "select to_regclass('public.strapi_core_store_settings') is not null")" = t
   docker restart "$backend" >/dev/null
   wait_http 180 "$backend" 9000 /health text
   echo 'Release-image smoke: native Medusa and Strapi booted; health/Admin and synthetic DB migrations passed.'
+}
+
+preview_checks() {
+  # Inspect the compiled services using exactly the live fixture environments.
+  # Assertions emit only a fixed result; they never print mail contents or settings.
+  timeout 30s docker exec -i "$backend" node <<'NODE'
+const assert = require('node:assert/strict');
+const cfg = require('./medusa-config.js');
+const { buildMedusaHttpConfig } = require('./src/lib/medusa-runtime-config.js');
+assert.equal(process.env.APP_ENV, 'commerce-preview');
+assert.equal(process.env.REQUIRE_MAIL_CONFIGURATION, 'true');
+if (process.env.RESEND_API_KEY || process.env.RESEND_FROM_EMAIL) process.exit(1);
+const sections = cfg.modules.notification.options.providers;
+assert.deepEqual(sections.filter(p => p.options.channels.includes('email')).map(p => p.id), ['preview-mail']);
+const values = buildMedusaHttpConfig();
+assert.equal(values.storeCors, 'http://127.0.0.1:3000');
+assert.equal(values.adminCors, 'http://127.0.0.1:9000');
+assert.throws(() => buildMedusaHttpConfig({APP_ENV: 'commerce-preview'}), /STORE_CORS is required/);
+const Sink = require('./src/modules/preview-mail-notification/service.js').default;
+(async () => {
+  assert.deepEqual(await new Sink().send({
+    to: 'fixture@example.invalid', channel: 'email', template: 'preview-test',
+    content: {subject: 'Synthetic preview', text: 'Synthetic content only'},
+  }), {});
+  console.log('Compiled Medusa preview: strict runtime, no mail credentials or external transport.');
+})().catch(() => process.exit(1));
+NODE
+  timeout 30s docker exec -i "$cms" node <<'NODE'
+const assert = require('node:assert/strict');
+const net = require('node:net');
+assert.equal(process.env.APP_ENV, 'commerce-preview');
+assert.equal(process.env.REQUIRE_MAIL_CONFIGURATION, 'true');
+if (process.env.STRAPI_RESEND_API_KEY) process.exit(1);
+const read = Object.assign(
+  (key, fallback) => process.env[key] ?? fallback,
+  {bool: (key, fallback) => process.env[key] === undefined ? fallback : process.env[key] === 'true'},
+);
+const config = require('./dist/config/plugins.js').default({env: read}).email.config;
+assert.deepEqual(config.providerOptions, {jsonTransport: true});
+const transport = require('@strapi/provider-email-nodemailer').init(config.providerOptions, config.settings);
+const connect = net.Socket.prototype.connect;
+let attempts = 0;
+net.Socket.prototype.connect = () => { attempts++; throw Error('Network must stay unused'); };
+(async () => {
+  try {
+    const result = await transport.send({to: 'fixture@example.invalid', subject: 'Synthetic preview', text: 'Synthetic content only'});
+    assert.ok(typeof result.message === 'string');
+    assert.equal(attempts, 0);
+    console.log('Compiled Strapi preview: normal synthetic email handled in memory without opening a socket.');
+  } finally {
+    net.Socket.prototype.connect = connect;
+    transport.close();
+  }
+})().catch(() => process.exit(1));
+NODE
 }
 
 contracts() {
@@ -292,5 +356,23 @@ NODE
 case "${1:-}" in
   images) images ;;
   contracts) contracts ;;
-  *) echo 'Expected images or contracts mode' >&2; exit 2 ;;
+  preview-images) images preview ;;
+  preview-mail-source)
+    # Existing source contracts install the locked workspace first.
+    node --test scripts/security/commerce-preview-mail.test.cjs
+    (
+      cd apps/backend
+      env -i PATH="$PATH" HOME="$temp" TMPDIR="$temp" NODE_ENV=test TEST_TYPE=unit \
+        node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --runTestsByPath \
+        src/lib/__tests__/medusa-runtime-config.unit.spec.ts \
+        src/modules/auth/__tests__/service-secret.unit.spec.ts \
+        src/modules/resend-notification/__tests__/config.unit.spec.ts \
+        src/modules/maildev-notification/__tests__/config.unit.spec.ts \
+        src/modules/preview-mail-notification/__tests__/service.unit.spec.ts \
+        src/subscribers/__tests__/auth-password-reset.unit.spec.ts \
+        src/subscribers/orders/__tests__/order-placed.unit.spec.ts \
+        src/subscribers/fulfillment/__tests__/order-shipped.unit.spec.ts
+    )
+    ;;
+  *) echo 'Expected images, contracts, preview-images or preview-mail-source mode' >&2; exit 2 ;;
 esac

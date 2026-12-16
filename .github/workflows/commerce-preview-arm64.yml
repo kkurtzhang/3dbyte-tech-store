@@ -1,0 +1,77 @@
+name: Private preview ARM64 review
+
+on:
+  pull_request:
+    branches: [review/commerce-paired-backup]
+    types: [opened, reopened, synchronize, converted_to_draft]
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-private-preview:
+    if: >-
+      github.repository == 'kkurtzhang/3dbyte-tech-store' &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.repo.full_name == github.repository &&
+      github.head_ref == 'review/commerce-preview-email-isolation' &&
+      github.event.pull_request.base.sha == '368d0a628cf47aa2dad04a487a6a4ddae02d714c'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      EXACT_BASE: 368d0a628cf47aa2dad04a487a6a4ddae02d714c
+      EXACT_BASE_TREE: e961163439bcf2e1682fb8cbfa94a4aea6722b8f
+      PREVIEW_TREE: bc5187ed6269a11fa356c29b9b8b9b23f7077ada
+      QA_FIXTURE_BLOB: e993ddb921c543e084b1915ee0126f81beb973d1
+    steps:
+      - name: Verify exact same-repository draft event
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH));
+          const pr = event.pull_request;
+          assert.equal(process.env.GITHUB_EVENT_NAME, 'pull_request');
+          assert.equal(event.repository.full_name, 'kkurtzhang/3dbyte-tech-store');
+          assert.equal(pr.draft, true);
+          assert.equal(pr.head.repo.full_name, event.repository.full_name);
+          assert.equal(pr.base.repo.full_name, event.repository.full_name);
+          assert.equal(pr.head.ref, 'review/commerce-preview-email-isolation');
+          assert.equal(pr.base.ref, 'review/commerce-paired-backup');
+          assert.equal(pr.base.sha, process.env.EXACT_BASE);
+          assert.match(pr.head.sha, /^[0-9a-f]{40}$/);
+          NODE
+      - name: Check out the event commit with no stored credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Verify reviewed app tree, exact base and QA-only successor
+        env:
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EVENT_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$EVENT_HEAD"
+          app="$(git show -s --format=%P HEAD)"
+          [[ "$app" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse "$app^{tree}")" = "$PREVIEW_TREE"
+          test "$(git show -s --format=%P "$app")" = "$EXACT_BASE"
+          test "$(git rev-parse "$EXACT_BASE^{tree}")" = "$EXACT_BASE_TREE"
+          test "$(git diff --name-status "$app" HEAD)" = "$(printf 'M\t.github/qa/commerce-combined-arm64.sh\nA\t.github/workflows/commerce-preview-arm64.yml')"
+          test "$(git rev-parse HEAD:.github/qa/commerce-combined-arm64.sh)" = "$QA_FIXTURE_BLOB"
+          test -z "$(git status --porcelain)"
+      - name: Build and inspect local release images without publishing
+        run: bash scripts/security/check-commerce-arm64-images.sh
+      - name: Boot actual release images in preview with internal fixtures and no mail keys
+        run: bash .github/qa/commerce-combined-arm64.sh preview-images
+      - name: Use the pinned Node version for source tests
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Verify checkout stock totals, filament and guest handoff contracts
+        run: bash .github/qa/commerce-combined-arm64.sh contracts
+      - name: Verify focused mail and runtime regressions
+        run: bash .github/qa/commerce-combined-arm64.sh preview-mail-source
