@@ -24,6 +24,18 @@ const bundle = {
   items: [{ id: 'item_commerce_ci', quantity: 1, product: { id: 'prod_ci_brush', title: 'Cleaning Brush', variants: [{ calculated_price: { calculated_amount: 50, currency_code: 'aud' } }] } }],
 }
 
+const mixProducts = ["PLA", "PETG"].map((name, index) => ({
+  id: `prod_ci_${name.toLowerCase()}`,
+  title: `CI ${name}`,
+  variants: [{
+    id: `variant_ci_${name.toLowerCase()}`,
+    title: index ? "Blue" : "Black",
+    manage_inventory: true,
+    inventory_quantity: 8,
+    calculated_price: { calculated_amount: 20 + index, currency_code: "aud" },
+  }],
+}))
+
 const option = (id, title, values) => ({
   id, title, values: values.map((value) => ({ id: `${id}-${value}`, value })),
 })
@@ -114,9 +126,15 @@ createServer(async (req, res) => {
     ? [product, filament].filter((entry) => entry.handle === handle)
     : url.searchParams.get('fields') === 'handle'
       ? [product, filament]
-      : url.searchParams.get('fields')?.includes('*bundle') ? [product] : []
+      : url.searchParams.get('fields')?.includes('*bundle') ? [product] :
+        url.searchParams.get('fields')?.includes('*variants.calculated_price') ? mixProducts : []
   const routes = {
     '/health': { ready: true },
+    '/store/filament-bulk': { offer: {
+      tiers: [{ minimum: 5, discount_percent: 10 }, { minimum: 10, discount_percent: 20 }],
+      product_ids: mixProducts.map(product => product.id),
+      variant_ids: mixProducts.flatMap(product => product.variants.map(variant => variant.id)),
+    } },
     '/store/regions': { regions: [region], count: 1 },
     '/store/products': { products: catalog, count: catalog.length, offset: 0, limit: 100 },
     '/store/collections': { collections: [], count: 0 },

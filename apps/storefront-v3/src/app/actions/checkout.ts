@@ -1,6 +1,7 @@
 "use server"
 
 import { cookies } from "next/headers"
+import { paymentProof } from "@/features/checkout/stripe-return-proof"
 import {
   updateCart,
   addShippingMethod,
@@ -239,6 +240,12 @@ export async function initPaymentSessionAction() {
     const paymentCollection =
       paymentCollectionResponse?.payment_collection ?? paymentCollectionResponse
 
+    // Only a session created for this browser's cart may resume after a redirect.
+    try {
+      cookieStore.set(paymentProof(cartId, paymentCollection))
+    } catch {
+      return { success: false, error: "Unable to verify the payment session. Please contact support." }
+    }
     return { success: true, paymentCollection }
   } catch (error: unknown) {
     return { success: false, error: getPaymentSetupErrorMessage(error) }
@@ -368,6 +375,7 @@ export async function completeCartAction() {
       ...getOrderAccessCookieOptions(),
     })
     cookieStore.delete(CART_COOKIE)
+    cookieStore.delete("_3db_shopping_cart")
     return { success: true, order }
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to complete order"
@@ -378,6 +386,7 @@ export async function completeCartAction() {
 export async function getLiveShippingRatesAction(): Promise<{
   success: boolean
   rates: ShippingRate[]
+  packingQuoteRequired?: boolean
   error?: string
 }> {
   const cookieStore = await cookies()
@@ -387,6 +396,9 @@ export async function getLiveShippingRatesAction(): Promise<{
 
   try {
     const response = await getLiveShippingRates(cartId)
+    if (response.code === "packing_quote_required") {
+      return { success: false, rates: [], packingQuoteRequired: true, error: "Delivery needs a packing quote for these items. Contact us for shipping options." }
+    }
     return { success: true, rates: response.rates }
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to fetch live rates"

@@ -1,5 +1,5 @@
 import { AbstractFulfillmentProviderService } from "@medusajs/framework/utils";
-import { MedusaError } from "@medusajs/framework/utils";
+import { MathBN, MedusaError } from "@medusajs/framework/utils";
 import type {
   CalculatedShippingOptionPrice,
   CalculateShippingOptionPriceDTO,
@@ -14,6 +14,7 @@ import type {
 import { KarrioClient } from "../karrio/client";
 import {
   buildParcelsFromItems,
+  KarrioPackingUnavailable,
   buildShipperAddress,
   normalizeAddressCode,
 } from "../karrio/utils";
@@ -136,6 +137,9 @@ class KarrioFulfillmentService extends AbstractFulfillmentProviderService {
       };
     } catch (error) {
       this.logger.warn(`Karrio: Price calculation failed: ${error}`);
+      if (error instanceof KarrioPackingUnavailable) {
+        throw new MedusaError(MedusaError.Types.INVALID_DATA, error.message);
+      }
       throw error;
     }
   }
@@ -174,7 +178,7 @@ class KarrioFulfillmentService extends AbstractFulfillmentProviderService {
             : true,
       };
 
-      const parcels = this.buildParcels(items);
+      const parcels = this.buildParcels(this.toPackedOrderLines(items, order));
       const service =
         (data.service as string) || (data.carrier_name as string) || "";
       const carrierIds = data.carrier_id
@@ -291,6 +295,48 @@ class KarrioFulfillmentService extends AbstractFulfillmentProviderService {
       residential:
         typeof address.residential === "boolean" ? address.residential : true,
     };
+  }
+
+  private toPackedOrderLines(
+    items: Partial<Omit<FulfillmentItemDTO, "fulfillment">>[],
+    order: Partial<FulfillmentOrderDTO> | undefined,
+  ): Array<Record<string, unknown>> {
+    type Part = { required_quantity?: number; inventory?: { id?: string } };
+    type Line = Record<string, unknown> & { variant?: { inventory_items?: Part[] } };
+    const byId = new Map(
+      ((order as { items?: Line[] } | undefined)?.items ?? []).map(line => [line.id, line]),
+    );
+    const packed = new Map<string, { line: Line; quantity: number; parts: Set<string> }>();
+    for (const item of items) {
+      const lineId = item.line_item_id;
+      const line = byId.get(lineId);
+      if (!lineId || !line || item.quantity == null) throw new KarrioPackingUnavailable();
+      const expectedParts = line.variant?.inventory_items ?? [];
+      const part = item.inventory_item_id;
+      const count = MathBN.convert(item.quantity).toNumber();
+      const required = part && expectedParts.find(entry => entry.inventory?.id === part);
+      if (part && !required) throw new KarrioPackingUnavailable();
+      const perUnit = required ? MathBN.convert(required.required_quantity ?? 1).toNumber() : 1;
+      const quantity = count / perUnit;
+      if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(perUnit) ||
+          perUnit < 1 || !Number.isSafeInteger(quantity) || quantity < 1) {
+        throw new KarrioPackingUnavailable();
+      }
+      const existing = packed.get(lineId) ?? { line, quantity, parts: new Set<string>() };
+      const partKey = part ?? "";
+      if (existing.quantity !== quantity || existing.parts.has(partKey)) throw new KarrioPackingUnavailable();
+      existing.parts.add(partKey);
+      packed.set(lineId, existing);
+    }
+    return [...packed.values()].map(({ line, quantity, parts }) => {
+      const expected = line.variant?.inventory_items ?? [];
+      if (!parts.has("") && (parts.size !== expected.length ||
+          expected.some(component => !component.inventory?.id || !parts.has(component.inventory.id)))) {
+        throw new KarrioPackingUnavailable();
+      }
+      if (parts.has("") && parts.size !== 1) throw new KarrioPackingUnavailable();
+      return { ...line, quantity };
+    });
   }
 
   private buildParcels(

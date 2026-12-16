@@ -4,6 +4,7 @@ import { KARRIO_MODULE } from "../../../modules/karrio"
 import type KarrioModuleService from "../../../modules/karrio/service"
 import {
   buildParcelsFromItems,
+  KarrioPackingUnavailable,
   buildRecipientAddress,
   buildShipperAddress,
 } from "../../../modules/karrio/utils"
@@ -21,6 +22,9 @@ type EstimateItem = {
 type VariantRecord = {
   id: string
   weight?: number | null
+  width?: number | null
+  height?: number | null
+  length?: number | null
 }
 
 function getEstimateItems(value: unknown): EstimateItem[] {
@@ -93,7 +97,7 @@ export const POST = async (
   const karrioService = req.scope.resolve<KarrioModuleService>(KARRIO_MODULE)
   const { data } = await query.graph({
     entity: "product_variant",
-    fields: ["id", "weight"],
+    fields: ["id", "weight", "width", "height", "length"],
     filters: { id: items.map((item) => item.variantId) },
   })
   const variants = new Map(
@@ -101,14 +105,21 @@ export const POST = async (
   )
   const parcelItems = items.map((item) => ({
     quantity: item.quantity,
-    variant: {
-      weight: variants.get(item.variantId)?.weight ?? 0.25,
-    },
+    variant_id: item.variantId,
+    variant: variants.get(item.variantId),
   }))
+  let parcels
+  try {
+    parcels = buildParcelsFromItems(parcelItems)
+  } catch (error) {
+    if (!(error instanceof KarrioPackingUnavailable)) throw error
+    res.json({ rates: [], error: error.message })
+    return
+  }
   const rateResponse = await karrioService.fetchRates({
     shipper: buildShipperAddress(),
     recipient: buildRecipientAddress(destination),
-    parcels: buildParcelsFromItems(parcelItems),
+    parcels,
   })
   const rates = rateResponse.rates.map((rate) => ({
     id: rate.id,

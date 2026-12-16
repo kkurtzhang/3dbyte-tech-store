@@ -209,9 +209,10 @@ export function DeliveryStep({
           setSelectedId("")
           onSelectedEstimateChange?.(null)
           setError(
-            medusaResult.success
-              ? "No shipping methods are available for this address."
-              : medusaResult.error || "Unable to calculate postage"
+            (liveRateResult.packingQuoteRequired && liveRateResult.error) ||
+              (medusaResult.success
+                ? "No shipping methods are available for this address."
+                : medusaResult.error || "Unable to calculate postage")
           )
         }
       } catch {

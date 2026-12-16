@@ -116,7 +116,7 @@ describe("KarrioFulfillmentService", () => {
           postal_code: "7000",
           country_code: "AU",
         },
-        items: [{ quantity: 2, variant: { weight: 1 } }],
+        items: [{ quantity: 1, variant: { weight: 1, height: 12, width: 13, length: 14 } }],
       } as never,
     );
 
@@ -152,7 +152,7 @@ describe("KarrioFulfillmentService", () => {
             postal_code: "2500",
             province: "nsw",
           },
-          items: [{ variant: { weight: 1 }, quantity: 1 }],
+          items: [{ variant: { weight: 1, height: 12, width: 13, length: 14 }, quantity: 1 }],
         } as never,
       ),
     ).rejects.toThrow("Karrio unavailable");
@@ -200,7 +200,7 @@ describe("KarrioFulfillmentService", () => {
             postal_code: "2500",
             province: "nsw",
           },
-          items: [{ variant: { weight: 0.5 }, quantity: 1 }],
+          items: [{ variant: { weight: 0.5, height: 12, width: 13, length: 14 }, quantity: 1 }],
         } as never,
       ),
     ).resolves.toMatchObject({ calculated_amount: 17.79 });
@@ -248,7 +248,7 @@ describe("KarrioFulfillmentService", () => {
             postal_code: "2500",
             province: "nsw",
           },
-          items: [{ variant: { weight: 0.5 }, quantity: 1 }],
+          items: [{ variant: { weight: 0.5, height: 12, width: 13, length: 14 }, quantity: 1 }],
         } as never,
       ),
     ).resolves.toMatchObject({ calculated_amount: 17.79 });
@@ -294,7 +294,7 @@ describe("KarrioFulfillmentService", () => {
             postal_code: "2500",
             province: "nsw",
           },
-          items: [{ variant: { weight: 0.5 }, quantity: 1 }],
+          items: [{ variant: { weight: 0.5, height: 12, width: 13, length: 14 }, quantity: 1 }],
         } as never,
       ),
     ).resolves.toMatchObject({ calculated_amount: 17.79 });
@@ -332,7 +332,10 @@ describe("KarrioFulfillmentService", () => {
     });
     getClient(service).client.createShipment = createShipment;
 
-    const items = [{ quantity: 1, variant: { weight: 0.5 } }];
+    const items = [
+      { line_item_id: "qa-bundle", inventory_item_id: "component-1", quantity: 2 },
+      { line_item_id: "qa-bundle", inventory_item_id: "component-2", quantity: 1 },
+    ];
     const result = await service.createFulfillment(
       {
         selected_rate_id: "rat_live_aramex_priority",
@@ -342,6 +345,13 @@ describe("KarrioFulfillmentService", () => {
       },
       items,
       {
+        items: [{ id: "qa-bundle", quantity: 3, variant: {
+          weight: 0.5, height: 12, width: 13, length: 14,
+          inventory_items: [
+            { required_quantity: 2, inventory: { id: "component-1" } },
+            { required_quantity: 1, inventory: { id: "component-2" } },
+          ],
+        } }],
         shipping_address: {
           first_name: "Launch",
           last_name: "Gate",
@@ -361,6 +371,7 @@ describe("KarrioFulfillmentService", () => {
         service: "stale_aramex_economy",
         carrier_ids: ["stale-aramex"],
         label_type: "PDF",
+        parcels: [expect.objectContaining({ weight: 0.5, height: 12, width: 13, length: 14 })],
       }),
     );
     expect(result.data).toMatchObject({
@@ -381,4 +392,30 @@ describe("KarrioFulfillmentService", () => {
       },
     ]);
   });
+});
+
+it.each([5, 10])("uses exact measured parcels to calculate the %d-roll checkout charge, independent of line order", async qty => {
+  const old = process.env.KARRIO_PACKING_PROFILES;
+  const items = [{ quantity: qty - 2, variant_id: "qa-blue" }, { quantity: 2, variant_id: "qa-white" }];
+  const first = { weight: 6.2, length: 42, width: 23, height: 18 };
+  const measured = qty === 5 ? [first] : [first, { ...first, weight: 6.8 }];
+  process.env.KARRIO_PACKING_PROFILES = JSON.stringify([{ items, parcels: measured }]);
+  try {
+    const service = new KarrioFulfillmentService({ logger }, defaultOptions);
+    const fetchRates = jest.fn().mockResolvedValue({ rates: [{ id: "qa-rate", service: "aramex_priority", total_charge: qty === 5 ? 18.25 : 29.5 }] });
+    getClient(service).client.fetchRates = fetchRates;
+    const shipping_address = { city: "Boronia", postal_code: "3155", country_code: "AU" };
+    for (const lines of [items, [...items].reverse()]) {
+      await expect(service.calculatePrice({ service: "aramex_priority" }, {}, { shipping_address, items: lines } as never))
+        .resolves.toEqual({ calculated_amount: qty === 5 ? 18.25 : 29.5, is_calculated_price_tax_inclusive: true });
+    }
+    const calls = fetchRates.mock.calls.map(([request]) => request.parcels);
+    expect(calls).toEqual([measured.map(p => expect.objectContaining(p)), measured.map(p => expect.objectContaining(p))]);
+    await expect(service.calculatePrice({}, {}, { shipping_address, items: [{ ...items[0], quantity: qty }] } as never))
+      .rejects.toThrow("packing quote");
+    expect(fetchRates).toHaveBeenCalledTimes(2);
+  } finally {
+    if (old === undefined) delete process.env.KARRIO_PACKING_PROFILES;
+    else process.env.KARRIO_PACKING_PROFILES = old;
+  }
 });

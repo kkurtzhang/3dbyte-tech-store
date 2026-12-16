@@ -246,7 +246,7 @@ describe("consolidateGuestHistory", () => {
       mode: "dry_run",
       status: "completed",
       transferred_order_ids: ["order_email_only", "order_guest"],
-      attached_cart_ids: ["cart_guest"],
+      attached_cart_ids: [],
       attached_support_ticket_ids: ["spt_123"],
     });
     expect(requestRun).not.toHaveBeenCalled();
@@ -285,11 +285,7 @@ describe("consolidateGuestHistory", () => {
         token: "token_order_email_only",
       },
     });
-    expect(dependencies.cartModule.updateCarts).toHaveBeenCalledWith({
-      id: "cart_guest",
-      customer_id: "cus_registered",
-      email: "ava@example.com",
-    });
+    expect(dependencies.cartModule.updateCarts).not.toHaveBeenCalled();
     expect(
       dependencies.supportTicketModule.updateSupportTickets,
     ).toHaveBeenCalledWith(

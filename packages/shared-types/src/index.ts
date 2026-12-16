@@ -121,3 +121,9 @@ export type {
 export type { AssistantSupportPreview, AssistantSupportResult } from "./assistant-support";
 
 export * from "./support-delivery";
+
+export type FilamentBulkOffer = {
+  tiers: Array<{ minimum: number; discount_percent: number }>
+  product_ids: string[]
+  variant_ids: string[]
+}

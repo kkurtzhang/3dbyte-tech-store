@@ -6,6 +6,7 @@ import {
   buildShipperAddress,
   buildRecipientAddress,
   buildParcelsFromItems,
+  KarrioPackingUnavailable,
 } from "../../../modules/karrio/utils";
 import type { KarrioRate } from "../../../modules/karrio/types";
 
@@ -224,6 +225,10 @@ export const POST = async (
         : {}),
     });
   } catch (error) {
+    if (error instanceof KarrioPackingUnavailable) {
+      res.json({ rates: [], code: "packing_quote_required", message: error.message });
+      return;
+    }
     if (error instanceof MedusaError) {
       throw error;
     }

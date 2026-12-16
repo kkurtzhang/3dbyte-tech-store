@@ -145,7 +145,7 @@ describe("store shipping-rates route helpers", () => {
       data: [
         {
           id: "cart_1",
-          items: [{ quantity: 1, variant: { weight: 0.5 } }],
+          items: [{ quantity: 1, variant: { weight: 0.5, length: 11, width: 12, height: 13 } }],
           shipping_address: null,
         },
       ],
@@ -210,4 +210,19 @@ describe("store shipping-rates route helpers", () => {
     });
     expect(res.status).not.toHaveBeenCalled();
   });
+});
+
+it("returns a packing quote message and never requests a carrier rate for an unmeasured mixed cart", async () => {
+  const fetchRates = jest.fn();
+  const graph = jest.fn().mockResolvedValue({ data: [{ items: [
+    { quantity: 5, variant: { id: "qa-a", weight: 1.1, length: 22, width: 22, height: 8 } },
+    { quantity: 5, variant: { id: "qa-b", weight: 1.2, length: 25, width: 24, height: 10 } }
+  ] }] });
+  const res = { json: jest.fn() };
+  await POST({
+    body: { cart_id: "qa-cart", shipping_address: { city: "Boronia", postal_code: "3155", country_code: "AU" } },
+    scope: { resolve: (key: string) => key === "query" ? { graph } : { fetchRates } },
+  } as never, res as never);
+  expect(res.json).toHaveBeenCalledWith({ rates: [], code: "packing_quote_required", message: expect.stringContaining("packing quote") });
+  expect(fetchRates).not.toHaveBeenCalled();
 });

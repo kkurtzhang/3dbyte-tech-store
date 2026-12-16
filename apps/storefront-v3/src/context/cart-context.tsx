@@ -1,8 +1,7 @@
 "use client"
 
-import { createContext, useContext, useEffect, useState, ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react"
 import {
-  createCart,
   ensureCartPricingContext,
   getCart,
   addToCart,
@@ -15,6 +14,8 @@ import {
   updateBundleInCart,
   type BundleCartSelection,
 } from "@/lib/medusa/cart"
+import { createShoppingCartAction } from "@/app/actions/cart"
+import { addFilamentMixAction } from "@/app/actions/filament-mix"
 import { getPricingContextAction } from "@/app/actions/regions"
 import type { MedusaCart } from "@/lib/medusa/cart"
 
@@ -25,6 +26,7 @@ const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 interface CartContextType {
   cart: MedusaCart | null
   isLoading: boolean
+  addFilamentMix: (items: { variant_id: string; quantity: number }[]) => Promise<void>
   addItem: (variantId: string, quantity: number) => Promise<void>
   addBundle: (
     bundleId: string,
@@ -76,9 +78,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setCart(cartData)
     } catch (error) {
       console.error("Failed to refresh cart", error)
-      // If cart not found, clear the stored ID
-      clearCartId()
-      setCart(null)
+      // A temporary read failure must not orphan a saved cart or start a replacement.
     } finally {
       setIsLoading(false)
     }
@@ -100,16 +100,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const ensureCart = async (): Promise<string> => {
     let cartId = getCartId()
-    const pricingContext = await getPricingContextAction()
 
     if (!cartId) {
-      const newCart = await createCart(pricingContext.region_id)
+      const newCart = await createShoppingCartAction()
       cartId = newCart.id
       setCartId(cartId)
       setCart(newCart)
       return cartId
     }
 
+    const pricingContext = await getPricingContextAction()
     const currentCart = cart ?? (await getCart(cartId))
     const regionCart = await ensureCartPricingContext({
       cart: currentCart,
@@ -132,6 +132,38 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error("Failed to add item", error)
       throw error
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const pendingMix = useRef<{ selection: string; operation: string } | null>(null)
+  const addFilamentMix = async (items: { variant_id: string; quantity: number }[]) => {
+    setIsLoading(true)
+    try {
+      const cartId = await ensureCart()
+      const selection = JSON.stringify([cartId, items.map(({variant_id, quantity}) => [variant_id, quantity]).sort()])
+      const key = "_3db_pending_mix:" + selection
+      if (pendingMix.current?.selection !== selection) {
+        // Only an operation ID, never credentials, survives a page reload.
+        let operation: string | null = null
+        try { operation = sessionStorage.getItem(key) } catch { /* in-memory fallback */ }
+        if (!operation || !/^[a-f0-9-]{36}$/.test(operation)) operation = crypto.randomUUID()
+        pendingMix.current = { selection, operation }
+        try { sessionStorage.setItem(key, operation) } catch { /* in-memory fallback */ }
+      }
+      const result = await addFilamentMixAction(cartId, items, pendingMix.current.operation)
+      if (!result.success) {
+        throw new Error(result.reviewCart ? "REVIEW_EXISTING_CART" : "Could not add the filament mix")
+      }
+      pendingMix.current = null
+      try { sessionStorage.removeItem(key) } catch { /* storage unavailable */ }
+      try {
+        setCart(await getCart(cartId))
+      } catch {
+        // The add already succeeded; a failed refresh must not invite a duplicate add.
+        void refreshCart()
+      }
     } finally {
       setIsLoading(false)
     }
@@ -281,6 +313,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         cart,
         isLoading,
         addItem,
+        addFilamentMix,
         addBundle,
         updateItem,
         removeItem,
