@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 45
     env:
       REVIEW_BASE: 0c61aa5ef6935e62b5cf769d6b35302984fc54a7
+      PRIOR_QA_HEAD: 96031c395c2db8e0dffd8b3482a6589d05ba175a
+      PRIOR_QA_TREE: 6121ea92031b357a626af22f94dcb5ae2162f45e
       REVIEW_PARENT_TREE: 88aa64d07aaf2271d0107ef4a4ad60a5c356c3d8
     steps:
       - name: Verify exact review event
@@ -45,18 +47,21 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - name: Check that the candidate only adds this verification
         env:
           EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EVENT_HEAD"
-          parent="$(git show -s --format=%P HEAD)"
-          [[ "$parent" =~ ^[0-9a-f]{40}$ ]]
-          test "$(git show -s --format=%P "$parent")" = "$REVIEW_BASE"
-          test "$(git rev-parse "$parent^{tree}")" = "$REVIEW_PARENT_TREE"
-          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/qa/commerce-combined-arm64.sh\nA\t.github/workflows/commerce-combined-arm64.yml')"
+          test "$(git show -s --format=%P HEAD)" = "$PRIOR_QA_HEAD"
+          test "$(git rev-parse "$PRIOR_QA_HEAD^{tree}")" = "$PRIOR_QA_TREE"
+          app_parent="$(git show -s --format=%P "$PRIOR_QA_HEAD")"
+          [[ "$app_parent" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git show -s --format=%P "$app_parent")" = "$REVIEW_BASE"
+          test "$(git rev-parse "$app_parent^{tree}")" = "$REVIEW_PARENT_TREE"
+          test "$(git diff --name-status "$app_parent" "$PRIOR_QA_HEAD")" = "$(printf 'A\t.github/qa/commerce-combined-arm64.sh\nA\t.github/workflows/commerce-combined-arm64.yml')"
+          test "$(git diff --name-status "$PRIOR_QA_HEAD" HEAD)" = "$(printf 'M\t.github/qa/commerce-combined-arm64.sh\nM\t.github/workflows/commerce-combined-arm64.yml')"
           test -z "$(git status --porcelain)"
       - name: Build and inspect release images locally without publishing
         run: bash scripts/security/check-commerce-arm64-images.sh

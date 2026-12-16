@@ -19,8 +19,11 @@ cleanup() {
   local status=$?
   trap - EXIT
   if (( status != 0 )); then
-    docker logs --tail 45 "$backend" 2>/dev/null || true
-    docker logs --tail 45 "$cms" 2>/dev/null || true
+    report_service "$backend"
+    report_service "$cms"
+    report_pg_waits
+    safe_boot_milestones "$backend"
+    safe_boot_milestones "$cms"
   fi
   docker rm -fv "$backend" "$cms" "$redis" "$pg" >/dev/null 2>&1 || true
   if [[ -n "$created_net" ]]; then
@@ -31,6 +34,55 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
+
+report_service() {
+  timeout 6s docker inspect --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' "$1" 2>/dev/null |
+    sed "s/^/Service $1: /" || true
+}
+
+report_pg_waits() {
+  printf '%s\n' 'Fixture PostgreSQL session states / waits / blocked counts (no query text):'
+  timeout 6s docker exec -e 'PGOPTIONS=-c statement_timeout=2000' "$pg" \
+    psql -X -U fixture -d postgres -Atqc "
+      select datname, coalesce(state,'unknown'), coalesce(wait_event_type,'none'),
+             coalesce(wait_event,'none'), count(*),
+             count(*) filter (where cardinality(pg_blocking_pids(pid)) > 0)
+      from pg_stat_activity where datname in ('medusa', 'strapi')
+      group by 1,2,3,4 order by 1,2,3,4
+    " 2>/dev/null || true
+}
+
+safe_boot_milestones() {
+  printf 'Recognized startup milestones (%s):\n' "$1"
+  # Emit only fixed milestone strings, never full log lines or environment data.
+  timeout 6s docker logs --tail 100 "$1" 2>&1 |
+    grep -oE 'QA-phase: (migration|catalogue-guard|server) (begin|passed|failed [0-9]+)|Running migrations|Migrations table created successfully|Migration scripts completed|Medusa app initialized|Server is ready|Strapi started successfully|Error starting server' |
+    tail -15 || true
+}
+
+wait_http() {
+  local max_seconds=$1 name=$2 port=$3 path=$4 type=$5
+  local deadline=$((SECONDS + max_seconds)) next_snapshot=$((SECONDS + 35))
+  local state
+  printf 'Waiting up to %ss for %s :%s%s\n' "$max_seconds" "$name" "$port" "$path"
+  while (( SECONDS < deadline )); do
+    state=$(timeout 6s docker inspect --format '{{.State.Status}}' "$name") || return 1
+    if [[ "$state" != running ]]; then
+      printf '%s stopped before :%s%s could respond\n' "$name" "$port" "$path" >&2
+      return 1
+    fi
+    if check_http "$name" "$port" "$path" "$type" >/dev/null 2>&1; then return 0; fi
+    if (( SECONDS >= next_snapshot )); then
+      report_service "$name"
+      report_pg_waits
+      safe_boot_milestones "$name"
+      next_snapshot=$((SECONDS + 35))
+    fi
+    sleep 2
+  done
+  printf 'Timed out waiting for %s :%s%s\n' "$name" "$port" "$path" >&2
+  return 1
+}
 
 wait_ready() {
   local attempts=$1
@@ -44,7 +96,7 @@ wait_ready() {
 }
 
 check_http() {
-  docker exec "$1" node -e '
+  timeout 6s docker exec "$1" node -e '
     const [port, path, type] = process.argv.slice(1);
     (async () => {
       const url = new URL(path, "http://127.0.0.1:" + port);
@@ -64,7 +116,7 @@ check_http() {
 }
 
 images() {
-  local sha pg_pass
+  local sha pg_pass image expected_cmd
   sha="$(git rev-parse --short=12 HEAD)"
   pg_pass="$(openssl rand -hex 24)"
   mkdir -p "$temp/env"
@@ -83,6 +135,8 @@ STORE_CORS=http://127.0.0.1:3000
 ADMIN_CORS=http://127.0.0.1:9000
 AUTH_CORS=http://127.0.0.1:3000,http://127.0.0.1:9000
 STRAPI_API_URL=http://strapi:1337
+MEILISEARCH_HOST=http://127.0.0.1:1
+MEILISEARCH_BACKEND_API_KEY=fixture-local-only
 MEDUSA_DISABLE_TELEMETRY=1
 S3_FILE_URL=http://127.0.0.1:1/fixture
 S3_ENDPOINT=http://127.0.0.1:1
@@ -128,20 +182,46 @@ EOF
     -e POSTGRES_USER=fixture -e POSTGRES_PASSWORD="$pg_pass" -e POSTGRES_DB=medusa postgres:16-alpine >/dev/null
   wait_ready 40 docker exec "$pg" pg_isready -h 127.0.0.1 -U fixture -d medusa
   docker exec "$pg" createdb -U fixture strapi
+  # Bound lock/statement waits on this disposable database only. Never
+  # silently hang on a blocked migration until the complete CI job times out.
+  docker exec "$pg" psql -X -v ON_ERROR_STOP=1 -U fixture -d postgres \
+    -c "ALTER DATABASE medusa SET lock_timeout = '20s'" \
+    -c "ALTER DATABASE medusa SET statement_timeout = '60s'" >/dev/null
   docker run --rm -d --name "$redis" --network "$net" --network-alias redis redis:7-alpine >/dev/null
   wait_ready 30 docker exec "$redis" redis-cli ping
   docker run -d --name "$cms" --network "$net" --network-alias strapi \
     --env-file "$temp/env/cms" "local/commerce-arm64-check-cms:$sha" >/dev/null
-  docker run -d --name "$backend" --network "$net" \
-    --env-file "$temp/env/backend" "local/commerce-arm64-check-backend:$sha" >/dev/null
-  wait_ready 90 check_http "$backend" 9000 /health text
-  wait_ready 45 check_http "$backend" 9000 /app html
-  wait_ready 90 check_http "$cms" 1337 /_health text
-  wait_ready 45 check_http "$cms" 1337 /admin html
+  image="local/commerce-arm64-check-backend:$sha"
+  # Instrument the exact release startup chain. If Dockerfile CMD changes,
+  # fail closed rather than passing a different command than production uses.
+  expected_cmd='["sh","-lc","/opt/apps/backend/node_modules/.bin/medusa db:migrate && node /opt/apps/backend/scripts/guard-catalogue-simulation.cjs && /opt/apps/backend/node_modules/.bin/medusa start"]'
+  test "$(docker image inspect --format '{{json .Config.Cmd}}' "$image")" = "$expected_cmd"
+  docker run -d --name "$backend" --network "$net" --env-file "$temp/env/backend" "$image" sh -lc '
+    run_phase() {
+      name=$1
+      shift
+      printf "QA-phase: %s begin\n" "$name"
+      if "$@"; then
+        printf "QA-phase: %s passed\n" "$name"
+      else
+        status=$?
+        printf "QA-phase: %s failed %s\n" "$name" "$status" >&2
+        exit "$status"
+      fi
+    }
+    run_phase migration /opt/apps/backend/node_modules/.bin/medusa db:migrate
+    run_phase catalogue-guard node /opt/apps/backend/scripts/guard-catalogue-simulation.cjs
+    printf "QA-phase: server begin\n"
+    exec /opt/apps/backend/node_modules/.bin/medusa start
+  ' >/dev/null
+  wait_http 180 "$backend" 9000 /health text
+  wait_http 75 "$backend" 9000 /app html
+  wait_http 180 "$cms" 1337 /_health text
+  wait_http 75 "$cms" 1337 /admin html
   test "$(docker exec "$pg" psql -U fixture -d medusa -Atqc "select to_regclass('public.shopping_cart_grant') is not null and to_regclass('public.shopping_cart_operation') is not null")" = t
   test "$(docker exec "$pg" psql -U fixture -d strapi -Atqc "select to_regclass('public.strapi_core_store_settings') is not null")" = t
   docker restart "$backend" >/dev/null
-  wait_ready 90 check_http "$backend" 9000 /health text
+  wait_http 180 "$backend" 9000 /health text
   echo 'Release-image smoke: native Medusa and Strapi booted; health/Admin and synthetic DB migrations passed.'
 }
 
