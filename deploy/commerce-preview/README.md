@@ -2,8 +2,8 @@
 
 Base: draft [#278](https://github.com/kkurtzhang/3dbyte-tech-store/pull/278),
 exact head `eb25f3744fb75bfbca97bb4bec12b5898dd8975d`, tree
-`b686891ae281e5c26fd848f4c6a8a7d6713bc531`. `compose.preview.yml` is a
-an override; do not replace the root Compose or any staging resource. The
+`b686891ae281e5c26fd848f4c6a8a7d6713bc531`. `compose.preview.yml` is an
+override; do not replace the root Compose or any staging resource. The
 companion preview-only storefront change uses `http://cms:1337` server-side,
 leaving public CMS and media URLs separate. This draft is not authorization
 to deploy or change an environment.
@@ -24,8 +24,12 @@ to deploy or change an environment.
 2. Place this capsule in `deploy/commerce-preview/` in a separately reviewed
    source candidate, using the root Compose as the first file. Use a
    local owner-only environment file or a secret store for actual values.
-   Set `COMPOSE_PROJECT_NAME=3dbyte-commerce-preview`, `COMPOSE_PROFILES=`,
-   both app DB names and separate storage/search addresses. Use the synthetic
+   For verified Coolify, copy the exact dedicated app UUID and full intended
+   Git SHA into a private inventory based on
+   [the sanitized template](inventory.example.json). Change its classification
+   to `verified` only after confirming all entries against the intended
+   environment. Keep `COMPOSE_PROFILES=` and use separate app DB names and
+   storage/search addresses. Use the synthetic
    source tests for variable shape only. The source tests generate synthetic
    values in temporary storage and never contact a real provider.
    The preview bucket must always be distinct. A [Cloudflare R2 S3 API
@@ -46,9 +50,17 @@ to deploy or change an environment.
    `--webhook-profile` after the validator inventory argument only to check
    the separately approved Stripe-ingress profile. Never use `--fixture`
    to approve a real environment. Re-run the validator on the actual
-   Coolify-resolved Compose before applying any routes; a renamed project,
-   shared networking, automatic host exposure or unexpected routes are a
-   blocker, not a reason to bypass the validator.
+   Coolify-resolved Compose before applying any routes. On Coolify v4.7.11,
+   the effective `--project-name` is the app UUID, not the Compose file's
+   logical name. Verify its UUID against the dedicated stopped application,
+   and the full source SHA against the reviewed Git commit. The worker must
+   reuse the exact local `<app-uuid>_medusa:<full-commit>` image that Coolify
+   assigns the buildable service, with `pull_policy: never`. Check the
+   interpolation of `COMPOSE_PROJECT_NAME` against the resolved model; do
+   not enter a custom `SOURCE_COMMIT` over Coolify's runtime value. A wrong
+   project/image, shared network, host exposure or unexpected route is a
+   blocker. A plain local source render has no Coolify-generated image
+   tags and is therefore not enough to pass the operator check.
    For [Coolify v4.7.11's include loader](https://github.com/coollabsio/coolify/blob/v4.7.11/app/Services/ComposeIncludeFlattener.php),
    set Base Directory to `/` and Compose Location to
    `/docker-compose.commerce-preview.yml` once separately authorized. The
@@ -78,6 +90,46 @@ to deploy or change an environment.
    public CMS still gated. Search and media must work for allowed testers
    without broad anonymous access. The capsule does not configure identity,
    DNS, buckets, or payment endpoints.
+
+## Internal health-only bootstrap order
+
+This is an operator sequence after authorization and preflight, not a command
+to start the whole stack or enable DNS. A stopped app may have intentional
+placeholder hostnames and configuration forms; that is not evidence of a
+working service.
+
+1. Keep the application domainless, automatic deploys off, and the Stripe
+   ingress profile disabled. Recheck the actual resolved project, dependencies
+   and image names before starting any service. Confirm capacity for an
+   isolated Meilisearch instance using `deploy/search/docker-compose.yml`;
+   its default limits are not a sizing recommendation. Set distinct preview
+   index writer credentials for Medusa and CMS and a search-only browser
+   credential for preview indexes. Do not reuse the staging search resource.
+2. On a supported, scoped operator start, bring up only isolated Postgres,
+   its bootstrap, Redis, Medusa server and CMS; verify internal health and
+   migration completion. Use private/loopback checks, no public backend or
+   CMS domains. If the operator path cannot select those services while
+   preserving the validated model, stop rather than starting all services
+   with placeholder credentials. Do not call Karrio; keep preview's loopback
+   test configuration and manually configure a synthetic flat rate only if
+   later checkout review requires it.
+3. Create a preview-only Medusa publishable key linked to the synthetic AU
+   sales channel and a scoped Strapi read token; do not copy staging keys
+   or run the general production/demo seed. The Medusa key is a storefront
+   build input, not a secret. Keep the CMS token server-only. Then build and
+   smoke-test the storefront internally and, separately, behind approved
+   tester access. No actual payment, live shipping label, mail, or OAuth
+   callback for this first milestone.
+4. A no-media synthetic record can prove search-independent rendering and
+   internal health without an asset delivery route. Do not mark search or
+   media as passed until allowed browser access is verified. Keep the R2
+   bucket private; later verify the separately protected, approved-media
+   path and absence of unsigned entitlement downloads. A health check is
+   not a provider check. The exact configuration validator still requires
+   the selected preview Sandbox identity and test-key form; fake test keys
+   do not establish the Sandbox or satisfy operator evidence requirements.
+   Keep Stripe disabled in the region until separately testing with genuine
+   Sandbox credentials. Keep AI staging untouched.
 
 ## Future sandbox Stripe route (off by default)
 

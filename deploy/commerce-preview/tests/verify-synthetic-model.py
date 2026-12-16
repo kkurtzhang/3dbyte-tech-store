@@ -60,12 +60,13 @@ inv={'classification':'synthetic','preview_stripe_sandbox':'synthetic-preview',
      'protected':{'staging':other_scope('staging','b'*32),'production':other_scope('prod','c'*32)}}
 
 
-def render(profile=False):
+def render(profile=False, overrides=None, project=None):
     with tempfile.TemporaryDirectory() as td:
         envfile=Path(td)/'synthetic.env'
-        envfile.write_text(''.join(f'{k}={v}\n' for k,v in fixture_values().items()))
+        envfile.write_text(''.join(f'{k}={v}\n' for k,v in (fixture_values() | (overrides or {})).items()))
         run=[*compose,'--project-directory',str(root),'--env-file',str(envfile),'-f',str(compose_file),
              '-f',str(capsule/'compose.preview.yml')]
+        if project: run+=['--project-name',project]
         if profile: run+=['--profile','preview-stripe-ingress']
         out=subprocess.run([*run,'config','--format','json'],check=True,stdout=subprocess.PIPE,
             env={'PATH':os.defpath,'HOME':td},text=True)
@@ -99,6 +100,33 @@ rejects('missing internal CMS server URL',lambda v,i:v['services']['storefront']
 rejects('unexpected Stripe gateway in default profile',lambda v,i:v['services'].update({'stripe-ingress':active['services']['stripe-ingress']}))
 rejects('future Stripe added host port',lambda v,i:v['services']['stripe-ingress'].update(ports=[{'published':'8091'}]),active,True)
 rejects('gateway target executable changed',lambda v,i:v['services']['stripe-ingress'].update(command=['sh']),active,True)
+
+# Use the actual Compose renderer with a simulated Coolify no-domain project
+# and build tag. This does not replace validation of the real parser output.
+project, sha, bucket = 'p'*24, 'b'*40, 'fresh-preview-fixture'
+expected_image = f'{project}_medusa:{sha}'
+cool_model=render(overrides={'COMPOSE_PROJECT_NAME':project,'SOURCE_COMMIT':sha,
+    'CLOUDFLARE_R2_BUCKET_NAME':bucket},project=project)
+assert cool_model['services']['medusa-worker']['image']==expected_image
+cool_model['services']['medusa']['image']=expected_image  # Coolify adds this build tag after flattening.
+cool_inv=dict(inv,classification='verified',coolify_compose_project=project,source_commit=sha,preview_r2_bucket=bucket)
+m.check(cool_model,cool_inv,'verified',False)
+print('PASS UUID project, pinned build/worker image and separately inventoried bucket')
+
+def reject_verified(label, mutate):
+    model=copy.deepcopy(cool_model); evidence=copy.deepcopy(cool_inv); mutate(model,evidence)
+    try: m.check(model,evidence,'verified',False)
+    except m.Reject: print('PASS rejects '+label)
+    else: raise AssertionError(label)
+
+reject_verified('unproven Coolify project UUID',lambda v,i:i.pop('coolify_compose_project'))
+reject_verified('short source commit',lambda v,i:i.update(source_commit=sha[:7]))
+reject_verified('protected Coolify project UUID',lambda v,i:i['protected']['staging']['projects'].append(project))
+reject_verified('old worker image',lambda v,i:v['services']['medusa-worker'].update(image=f'{project}_medusa:'+('a'*40)))
+reject_verified('worker allowed to pull',lambda v,i:v['services']['medusa-worker'].update(pull_policy='always'))
+reject_verified('missing preview bucket inventory',lambda v,i:i.pop('preview_r2_bucket'))
+reject_verified('configured bucket differs from inventory',lambda v,i:i.update(preview_r2_bucket='other-preview-fixture'))
+reject_verified('configured bucket matches a protected environment',lambda v,i:i['protected']['production']['buckets'].append(bucket))
 
 # Same CLI arguments as the v4.7.11 loader, with JSON to preserve only the
 # config model through a dependency-free test round-trip. Symfony's separate

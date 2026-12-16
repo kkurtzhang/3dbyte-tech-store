@@ -55,7 +55,33 @@ def r2_key_id_hash(value):
     require(isinstance(value, str) and bool(value), 'R2 preview access key identifier')
     return hashlib.sha256(('r2-access-key-id-v1:' + value).encode()).hexdigest()
 
+def preview_bucket(inv, protected, mode):
+    bucket = inv.get('preview_r2_bucket', BUCKET if mode == 'synthetic' else None)
+    require(isinstance(bucket, str)
+        and re.fullmatch(r'[a-z0-9][a-z0-9-]{1,61}[a-z0-9]', bucket), 'preview bucket name')
+    require(bucket not in protected['buckets'], 'bucket overlaps protected environment')
+    return bucket
+
+
+def preview_project(config, inv, protected, mode):
+    project = inv.get('coolify_compose_project')
+    revision = inv.get('source_commit')
+    if project is None and revision is None and mode == 'synthetic':
+        project = P
+    else:
+        require(isinstance(project, str) and re.fullmatch(r'[a-z0-9]{24}', project), 'Coolify Compose project UUID')
+        require(isinstance(revision, str) and re.fullmatch(r'[a-f0-9]{40}', revision), 'expected source commit')
+        services = config.get('services', {})
+        server, worker = services.get('medusa', {}), services.get('medusa-worker', {})
+        image = f'{project}_medusa:{revision}'
+        require(server.get('image') == image and worker.get('image') == image
+            and worker.get('pull_policy') == 'never', 'worker shares verified local build image')
+    require(config.get('name') == project and project not in protected['projects'], 'project name')
+    return project
+
+
 def check_r2(ep, key_id, inv, protected, mode, now=None):
+    expected_bucket = preview_bucket(inv, protected, mode)
     """Validate a trusted operator scope receipt; never query R2 or read a secret key."""
     require(bool(re.fullmatch(r'https://' + R2_HOST, ep)), 'R2 endpoint')
     host=urlsplit(ep).hostname
@@ -80,8 +106,8 @@ def check_r2(ep, key_id, inv, protected, mode, now=None):
     require(isinstance(e,dict) and set(e)=={'kind','observed_at_utc','account_host','bucket','key_id_sha256',
         'permission','scoped_buckets','operation','preview_result','protected_results'}, 'shared R2 evidence fields')
     require(e['kind']==('synthetic' if mode=='synthetic' else 'provider-verified'), 'shared R2 evidence kind')
-    require(e['account_host']==host and e['bucket']==BUCKET and e['key_id_sha256']==key, 'shared R2 receipt identity')
-    require(e['permission']=='Object Read & Write' and e['scoped_buckets']==[BUCKET], 'shared R2 requires single-bucket scope')
+    require(e['account_host']==host and e['bucket']==expected_bucket and e['key_id_sha256']==key, 'shared R2 receipt identity')
+    require(e['permission']=='Object Read & Write' and e['scoped_buckets']==[expected_bucket], 'shared R2 requires single-bucket scope')
     time=e['observed_at_utc']
     require(isinstance(time,str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z',time), 'shared R2 evidence timestamp')
     try: observed=datetime.fromisoformat(time)
@@ -101,9 +127,9 @@ def check(config, inventory, mode, webhook):
         for key in expected_types:
             require(isinstance(section[key], list) and section[key] and all(isinstance(v, str) and v for v in section[key]), 'inventory identifiers')
             protected[key].update(v.lower() for v in section[key])
-    require(config.get('name') == P and P not in protected['projects'], 'project name')
+    project=preview_project(config, inventory, protected, mode)
     require(not (HOSTS & protected['hosts']), 'origin overlaps protected environment')
-    require(BUCKET not in protected['buckets'], 'bucket overlaps protected environment')
+    bucket=preview_bucket(inventory, protected, mode)
     require(not ({DB,CMS_DB,CARRIER_DB} & protected['databases']), 'databases overlap protected environment')
     preview_id=inventory.get('preview_stripe_sandbox')
     require(isinstance(preview_id,str) and bool(preview_id) and preview_id.lower() not in protected['stripe_sandboxes'], 'Stripe sandbox identity')
@@ -120,11 +146,11 @@ def check(config, inventory, mode, webhook):
     for key, spec in config['networks'].items():
         require(spec.get('driver')=='bridge' and spec.get('internal',False)==(key=='preview_state'), key+'.bridge')
         name=spec.get('name')
-        require(name==P+'_'+key and not spec.get('external',False) and name not in protected['networks'], key+'.name')
+        require(name==project+'_'+key and not spec.get('external',False) and name not in protected['networks'], key+'.name')
     require(set(config.get('volumes',{})) == {'postgres_data','postgres_socket','redis_data'}, 'project volumes')
     for key,spec in config['volumes'].items():
         name=spec.get('name')
-        require(name==P+'_'+key and not spec.get('external',False) and not spec.get('driver_opts') and name not in protected['volumes'], key+'.name')
+        require(name==project+'_'+key and not spec.get('external',False) and not spec.get('driver_opts') and name not in protected['volumes'], key+'.name')
     for service,v in svcs.items():
         net=v.get('networks',{})
         require(set(net)==nets[service],service+'.networks')
@@ -151,7 +177,7 @@ def check(config, inventory, mode, webhook):
         'MEILISEARCH_HOST':SEARCH,'MEILISEARCH_ADDRESS_INDEX_NAME':'preview_addresses',
         'MEILISEARCH_LOCALITY_INDEX_NAME':'preview_localities','MEILISEARCH_KNOWLEDGE_REFERENCE_INDEX_NAME':'preview_knowledge_references',
         'FILAMENT_BULK_CATALOG':'','GOOGLE_CALLBACK_URL':SITE+'/auth/google/callback',
-        'ORDER_EMAIL_TRACKING_BASE_URL':SITE,'S3_BUCKET':BUCKET,'S3_FILE_URL':MEDIA,'S3_ROOTPATH':'medusaUpload/',
+        'ORDER_EMAIL_TRACKING_BASE_URL':SITE,'S3_BUCKET':bucket,'S3_FILE_URL':MEDIA,'S3_ROOTPATH':'medusaUpload/',
         'REDIS_URL':'redis://redis:6379/0','RATE_LIMIT_REDIS_URL':'redis://redis:6379/2',
         'OTEL_SDK_DISABLED':'true',
     }
@@ -166,7 +192,7 @@ def check(config, inventory, mode, webhook):
     values('cms', {'APP_ENV':'commerce-preview','NODE_ENV':'production','OTEL_SDK_DISABLED':'true',
         'REQUIRE_MAIL_CONFIGURATION':'true','STRAPI_RESEND_API_KEY':'','MEILISEARCH_HOST':SEARCH,
         'DATABASE_HOST':'postgres','DATABASE_PORT':'5432','DATABASE_NAME':CMS_DB,'DATABASE_SSL':'false',
-        'AWS_BUCKET':BUCKET,'AWS_BASE_URL':MEDIA,'AWS_ROOT_PATH':'strapiUpload',
+        'AWS_BUCKET':bucket,'AWS_BASE_URL':MEDIA,'AWS_ROOT_PATH':'strapiUpload',
         'MEILISEARCH_BLOG_INDEX_NAME':'preview_blog','MEILISEARCH_BLOG_CATEGORY_INDEX_NAME':'preview_blog_post_categories'})
     for svc,k,db in [('medusa','DATABASE_URL',DB),('medusa-worker','DATABASE_URL',DB),('cms','DATABASE_URL',CMS_DB)]:
         u=urlsplit(svcs[svc]['environment'].get(k,''))

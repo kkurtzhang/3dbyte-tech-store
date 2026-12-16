@@ -18,6 +18,7 @@ def probe(token,bucket):
 class Check(unittest.TestCase):
     def setUp(self):
         self.i={
+          'preview_r2_bucket':m.BUCKET,
           'protected':{'staging':{'hosts':[host],'buckets':['stage-fixture','stage-other-fixture']},
             'production':{'hosts':[other],'buckets':['production-fixture']}},
           'protected_r2_bucket_scopes':{
@@ -28,7 +29,7 @@ class Check(unittest.TestCase):
             'operation':'ListObjectsV2-MaxKeys0','preview_result':probe('preview',m.BUCKET),
             'protected_results':{b:probe('preview',b) for b in scopes['staging']}}}
     def run_guard(self, inv=None, key=preview, mode='synthetic', endpoint='https://'+host):
-        return m.check_r2(endpoint,key,self.i if inv is None else inv,{'hosts':{host,other}},mode,now)
+        return m.check_r2(endpoint,key,self.i if inv is None else inv,{'hosts':{host,other}, 'buckets':scopes['staging']|scopes['production']},mode,now)
     def test_synthetic_probe_denies_both_same_account_protected_buckets(self):
         self.run_guard()
     def test_distinct_account_keeps_existing_path(self):
