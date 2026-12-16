@@ -7,7 +7,11 @@ import {
 } from "@medusajs/framework/utils";
 import { customSchema } from "./src/custom-index-schema";
 import { generateOrderCustomDisplayId } from "./src/lib/order-display-id";
-import { buildMedusaHttpConfig, isCommercePreview } from "./src/lib/medusa-runtime-config";
+import {
+  buildMedusaHttpConfig,
+  isCommercePreview,
+  isCommercePreviewHealthOnly,
+} from "./src/lib/medusa-runtime-config";
 import { getAdminFeedNotificationProvider } from "./src/modules/admin-feed-notification/config";
 import { getMaildevNotificationProvider } from "./src/modules/maildev-notification/config";
 import { getResendNotificationProvider } from "./src/modules/resend-notification/config";
@@ -51,6 +55,7 @@ const authProviders = [
 ];
 
 const medusaHttpConfig = buildMedusaHttpConfig();
+const healthOnly = isCommercePreviewHealthOnly();
 
 module.exports = defineConfig({
   projectConfig: {
@@ -220,7 +225,7 @@ module.exports = defineConfig({
     {
       resolve: "@medusajs/payment",
       options: {
-        providers: [
+        providers: healthOnly ? [] : [
           {
             resolve: "@medusajs/payment-stripe",
             id: "stripe",

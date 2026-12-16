@@ -1,4 +1,4 @@
-import { buildMedusaHttpConfig } from "../medusa-runtime-config";
+import { buildMedusaHttpConfig, isCommercePreviewHealthOnly } from "../medusa-runtime-config";
 
 describe("buildMedusaHttpConfig", () => {
   it("keeps local CORS defaults and development secret fallbacks outside production-like environments", () => {
@@ -130,4 +130,27 @@ describe("buildMedusaHttpConfig", () => {
       }),
     ).toThrow("JWT_SECRET must not use a development placeholder in staging");
   });
+});
+
+describe("isCommercePreviewHealthOnly", () => {
+  const bootstrap = {
+    APP_ENV: "commerce-preview",
+    NODE_ENV: "production",
+    COMMERCE_PREVIEW_HEALTH_ONLY: "true",
+  };
+
+  it("allows only explicit isolated production bootstrap; full profiles are unchanged", () => {
+    expect(isCommercePreviewHealthOnly(bootstrap)).toBe(true);
+    expect(isCommercePreviewHealthOnly({ APP_ENV: "commerce-preview", NODE_ENV: "production" })).toBe(false);
+    expect(isCommercePreviewHealthOnly({ APP_ENV: "production", NODE_ENV: "production", STRIPE_SECRET_KEY: "fixture" })).toBe(false);
+    expect(() => isCommercePreviewHealthOnly({ ...bootstrap, APP_ENV: "staging" })).toThrow();
+    expect(() => isCommercePreviewHealthOnly({ ...bootstrap, NODE_ENV: "development" })).toThrow();
+  });
+
+  it.each(["STRIPE_SECRET_KEY", "NEXT_PUBLIC_STRIPE_KEY", "STRIPE_WEBHOOK_SECRET"])(
+    "fails closed when %s is set",
+    (key) => {
+      expect(() => isCommercePreviewHealthOnly({ ...bootstrap, [key]: "inert-fixture" })).toThrow();
+    },
+  );
 });

@@ -1,0 +1,296 @@
+# Disposable, no-egress health fixture; use a fresh resource identity only.
+# This is not the full commerce preview or a source for customer data.
+name: 3dbyte-commerce-health-bootstrap
+services:
+  postgres:
+    cpus: '0.75'
+    environment:
+      POSTGRES_DB: commerce_bootstrap_medusa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+    healthcheck:
+      interval: 10s
+      retries: 10
+      start_period: 20s
+      test:
+      - CMD-SHELL
+      - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      timeout: 5s
+    image: pgvector/pgvector:0.8.2-pg16
+    init: true
+    mem_limit: 2048m
+    networks:
+    - bootstrap_state
+    pids_limit: ${POSTGRES_PIDS_LIMIT:-512}
+    platform: linux/arm64
+    restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    shm_size: 256mb
+    volumes:
+    - source: postgres_data
+      target: /var/lib/postgresql/data
+      type: volume
+    - source: postgres_socket
+      target: /var/run/postgresql
+      type: volume
+  postgres-init:
+    build:
+      args:
+        TARGETPLATFORM: linux/arm64
+      context: .
+      dockerfile: docker/postgres/Dockerfile.init
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: true
+    environment:
+      KARRIO_DATABASE_NAME: commerce_bootstrap_karrio
+      POSTGRES_DB: commerce_bootstrap_medusa
+      POSTGRES_HOST: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_SOCKET_DIR: /var/run/postgresql
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      STRAPI_DATABASE_NAME: commerce_bootstrap_strapi
+    init: true
+    networks:
+    - bootstrap_state
+    platform: linux/arm64
+    restart: 'no'
+    security_opt:
+    - no-new-privileges:true
+    volumes:
+    - source: postgres_socket
+      target: /var/run/postgresql
+      type: volume
+  redis:
+    command:
+    - redis-server
+    - --appendonly
+    - 'yes'
+    - --maxmemory
+    - 192mb
+    - --maxmemory-policy
+    - allkeys-lru
+    cpus: '0.25'
+    healthcheck:
+      interval: 10s
+      retries: 10
+      test:
+      - CMD
+      - redis-cli
+      - ping
+      timeout: 5s
+    image: redis:8.4.0
+    init: true
+    mem_limit: 384m
+    networks:
+    - bootstrap_state
+    pids_limit: ${REDIS_PIDS_LIMIT:-256}
+    platform: linux/arm64
+    restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    volumes:
+    - source: redis_data
+      target: /data
+      type: volume
+  medusa:
+    build:
+      args:
+        TARGETPLATFORM: linux/arm64
+      context: .
+      dockerfile: docker/backend/Dockerfile.release
+    cap_drop:
+    - ALL
+    cpus: '1.0'
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+      meilisearch:
+        condition: service_healthy
+    environment:
+      ADDRESS_MANUAL_REINDEX_ENABLED: ${ADDRESS_MANUAL_REINDEX_ENABLED:-false}
+      ADDRESS_REINDEX_ENABLED: ${ADDRESS_REINDEX_ENABLED:-false}
+      ADMIN_CORS: https://commerce-bootstrap-api.invalid
+      APP_ENV: commerce-preview
+      AUTH_CORS: https://commerce-bootstrap.invalid,https://commerce-bootstrap-api.invalid
+      COOKIE_SECRET: ${MEDUSA_COOKIE_SECRET:?Set MEDUSA_COOKIE_SECRET}
+      DATABASE_URL: postgresql://${POSTGRES_USER:?Set POSTGRES_USER}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/commerce_bootstrap_medusa?sslmode=disable
+      DISABLE_MEDUSA_ADMIN: 'false'
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?Set INTERNAL_API_TOKEN}
+      JWT_SECRET: ${MEDUSA_JWT_SECRET:?Set MEDUSA_JWT_SECRET}
+      KNOWLEDGE_REFERENCE_INDEX_ENABLED: ${KNOWLEDGE_REFERENCE_INDEX_ENABLED:-false}
+      KNOWLEDGE_REFERENCE_PRODUCT_IDS: ${KNOWLEDGE_REFERENCE_PRODUCT_IDS:-}
+      MEDUSA_BACKEND_URL: http://medusa:9000
+      MEDUSA_WORKER_MODE: server
+      MEILISEARCH_ADDRESS_INDEX_NAME: bootstrap_address
+      MEILISEARCH_BACKEND_API_KEY: ''
+      MEILISEARCH_BRAND_INDEX_NAME: bootstrap_brand
+      MEILISEARCH_CATEGORY_INDEX_NAME: bootstrap_category
+      MEILISEARCH_HOST: http://meilisearch:7700
+      MEILISEARCH_KNOWLEDGE_REFERENCE_INDEX_NAME: bootstrap_knowledge_reference
+      MEILISEARCH_LOCALITY_INDEX_NAME: bootstrap_locality
+      MEILISEARCH_PRODUCT_DOCUMENT_INDEX_NAME: bootstrap_product_document
+      MEILISEARCH_PRODUCT_INDEX_NAME: bootstrap_product
+      NODE_ENV: production
+      ORDER_ACCESS_TOKEN_SECRET: ${ORDER_ACCESS_TOKEN_SECRET:?Set ORDER_ACCESS_TOKEN_SECRET}
+      ORDER_EMAILS_ENABLED: 'false'
+      PGSSLMODE: disable
+      PORT: '9000'
+      PRODUCT_DOCUMENT_SYNC_ENABLED: ${PRODUCT_DOCUMENT_SYNC_ENABLED:-false}
+      RATE_LIMIT_REDIS_URL: ${RATE_LIMIT_REDIS_URL:-redis://redis:6379/2}
+      REDIS_URL: redis://redis:6379/0
+      REQUIRE_MAIL_CONFIGURATION: 'true'
+      STOREFRONT_URL: https://commerce-bootstrap.invalid
+      STORE_CORS: https://commerce-bootstrap.invalid
+      OTEL_SDK_DISABLED: 'true'
+      COMMERCE_PREVIEW_HEALTH_ONLY: 'true'
+      MAILDEV_ENABLED: 'false'
+      STRAPI_API_URL: http://cms:1337
+      KARRIO_API_URL: http://127.0.0.1:1
+      KARRIO_TEST_MODE: 'true'
+      S3_BUCKET: commerce-bootstrap-nonexistent
+      S3_REGION: auto
+      S3_ENDPOINT: http://127.0.0.1:1
+      S3_FILE_URL: http://127.0.0.1:1
+      S3_ACCESS_KEY_ID: intentionally-inert
+      S3_SECRET_ACCESS_KEY: intentionally-inert
+    healthcheck:
+      interval: 30s
+      retries: 10
+      start_period: 120s
+      test:
+      - CMD-SHELL
+      - 'node -e "fetch(''http://127.0.0.1:9000/health'').then((res) => process.exit(res.ok ? 0 : 1)).catch(() =>
+        process.exit(1))"'
+      timeout: 10s
+    init: true
+    mem_limit: 2048m
+    networks:
+    - bootstrap_state
+    pids_limit: ${MEDUSA_PIDS_LIMIT:-768}
+    platform: linux/arm64
+    restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    tmpfs:
+    - /tmp:size=512m,mode=1777
+  cms:
+    build:
+      args:
+        TARGETPLATFORM: linux/arm64
+      context: .
+      dockerfile: docker/cms/Dockerfile.release
+    cap_drop:
+    - ALL
+    cpus: '0.75'
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+      meilisearch:
+        condition: service_healthy
+    environment:
+      ADMIN_JWT_SECRET: ${STRAPI_ADMIN_JWT_SECRET:?Set STRAPI_ADMIN_JWT_SECRET}
+      API_TOKEN_SALT: ${STRAPI_API_TOKEN_SALT:?Set STRAPI_API_TOKEN_SALT}
+      APP_ENV: commerce-preview
+      APP_KEYS: ${STRAPI_APP_KEYS:?Set STRAPI_APP_KEYS}
+      DATABASE_CLIENT: postgres
+      DATABASE_HOST: postgres
+      DATABASE_NAME: ${STRAPI_DATABASE_NAME:-strapi}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      DATABASE_PORT: '5432'
+      DATABASE_SSL: 'false'
+      DATABASE_URL: postgresql://${POSTGRES_USER:?Set POSTGRES_USER}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/commerce_bootstrap_strapi?sslmode=disable
+      DATABASE_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER}
+      ENCRYPTION_KEY: ${STRAPI_ENCRYPTION_KEY:?Set STRAPI_ENCRYPTION_KEY}
+      HOST: 0.0.0.0
+      JWT_SECRET: ${STRAPI_JWT_SECRET:?Set STRAPI_JWT_SECRET}
+      MEILISEARCH_BLOG_CATEGORY_INDEX_NAME: bootstrap_blog_category
+      MEILISEARCH_BLOG_INDEX_NAME: bootstrap_blog
+      MEILISEARCH_CMS_API_KEY: ''
+      MEILISEARCH_HOST: http://meilisearch:7700
+      NODE_ENV: production
+      PGSSLMODE: disable
+      PORT: '1337'
+      REQUIRE_MAIL_CONFIGURATION: 'true'
+      TRANSFER_TOKEN_SALT: ${STRAPI_TRANSFER_TOKEN_SALT:?Set STRAPI_TRANSFER_TOKEN_SALT}
+      OTEL_SDK_DISABLED: 'true'
+      AWS_BUCKET: commerce-bootstrap-nonexistent
+      AWS_REGION: auto
+      AWS_ENDPOINT: http://127.0.0.1:1
+      AWS_BASE_URL: http://127.0.0.1:1
+      AWS_ACCESS_KEY_ID: intentionally-inert
+      AWS_SECRET_ACCESS_KEY: intentionally-inert
+      AWS_FORCE_PATH_STYLE: 'true'
+    healthcheck:
+      interval: 30s
+      retries: 10
+      start_period: 120s
+      test:
+      - CMD-SHELL
+      - 'node -e "fetch(''http://127.0.0.1:1337/admin/init'').then((res) => process.exit(res.status < 500 ? 0 :
+        1)).catch(() => process.exit(1))"'
+      timeout: 10s
+    init: true
+    mem_limit: 2048m
+    networks:
+    - bootstrap_state
+    pids_limit: ${CMS_PIDS_LIMIT:-768}
+    platform: linux/arm64
+    restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    tmpfs:
+    - /tmp:size=512m,mode=1777
+  meilisearch:
+    cpus: '0.5'
+    environment:
+      MEILI_DB_PATH: /meili_data
+      MEILI_ENV: production
+      MEILI_HTTP_PAYLOAD_SIZE_LIMIT: 8Mb
+      MEILI_LOG_LEVEL: ${MEILI_LOG_LEVEL:-INFO}
+      MEILI_MASTER_KEY: ${MEILISEARCH_MASTER_KEY:?Set MEILISEARCH_MASTER_KEY}
+      MEILI_MAX_INDEXING_MEMORY: 256Mb
+      MEILI_MAX_INDEXING_THREADS: '1'
+      MEILI_NO_ANALYTICS: 'true'
+    healthcheck:
+      interval: 10s
+      retries: 10
+      start_period: 20s
+      test:
+      - CMD-SHELL
+      - wget -qO- http://127.0.0.1:7700/health | grep -q 'available'
+      timeout: 5s
+    image: getmeili/meilisearch:v1.31.0
+    init: true
+    mem_limit: 1g
+    pids_limit: 256
+    platform: linux/arm64
+    restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    volumes:
+    - source: meilisearch_data
+      target: /meili_data
+      type: volume
+      volume: {}
+    networks:
+    - bootstrap_state
+networks:
+  bootstrap_state:
+    driver: bridge
+    internal: true
+volumes:
+  postgres_data: {}
+  postgres_socket: {}
+  redis_data: {}
+  meilisearch_data: {}

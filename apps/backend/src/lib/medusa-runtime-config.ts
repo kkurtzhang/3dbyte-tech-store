@@ -54,6 +54,18 @@ function getRuntimeName(env: RuntimeEnv) {
 export const isCommercePreview = (env: RuntimeEnv = process.env) =>
   env.APP_ENV?.trim().toLowerCase() === "commerce-preview";
 
+/** A private bootstrap validates health without loading a payment SDK/provider. */
+export function isCommercePreviewHealthOnly(env: RuntimeEnv = process.env) {
+  if (env.COMMERCE_PREVIEW_HEALTH_ONLY !== "true") return false;
+  if (!isCommercePreview(env) || env.NODE_ENV !== "production") {
+    throw new Error("Health-only bootstrap requires the commerce-preview production runtime");
+  }
+  if ([env.STRIPE_SECRET_KEY, env.NEXT_PUBLIC_STRIPE_KEY, env.STRIPE_WEBHOOK_SECRET].some(Boolean)) {
+    throw new Error("Health-only bootstrap cannot be configured with Stripe credentials");
+  }
+  return true;
+}
+
 function isProductionLike(env: RuntimeEnv) {
   const appEnv = env.APP_ENV?.toLowerCase();
   // An isolated preview is a production build, not a development runtime.

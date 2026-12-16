@@ -1,0 +1,73 @@
+name: Private commerce health bootstrap ARM64
+
+on:
+  pull_request:
+    branches: [review/commerce-preview-email-isolation]
+    types: [synchronize, reopened, converted_to_draft]
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-internal-bootstrap:
+    if: >-
+      github.repository == 'kkurtzhang/3dbyte-tech-store' &&
+      github.event.pull_request.number == 279 &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.repo.full_name == github.repository &&
+      github.head_ref == 'review/commerce-preview-preflight' &&
+      github.event.pull_request.base.sha == 'eb25f3744fb75bfbca97bb4bec12b5898dd8975d'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 50
+    steps:
+      - name: Check out only the same-repository event commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Pin reviewed bootstrap tree, direct ancestry and exact fixture
+        env:
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = pull_request
+          [[ "$EVENT_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$EVENT_HEAD"
+          test "$(git show -s --format=%P HEAD)" = 2fcc3a42e305b3861a417f0a925bc14101a766b3
+          test "$(git rev-parse HEAD^^{tree})" = 5da6270b171fc2597db2d32b4f4c2486336732c6
+          test "$(git rev-parse HEAD:.github/qa/commerce-health-bootstrap-arm64.sh)" = 952c9059aa207e166a10d6daece010cd890bacce
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 8
+          test -z "$(git status --porcelain)"
+          idx=$(mktemp)
+          rm -f "$idx"
+          trap 'rm -f "$idx"' EXIT
+          export GIT_INDEX_FILE="$idx"
+          git read-tree HEAD
+          git update-index --force-remove -- .github/qa/commerce-health-bootstrap-arm64.sh .github/workflows/commerce-health-bootstrap-arm64.yml
+          test "$(git write-tree)" = 94bd490628d6104194e64e2933adaf8b1acf7f27
+      - name: Use the pinned Node runtime
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Verify both Compose contracts and scoped runtime switch
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          python3 deploy/commerce-preview/tests/verify-health-bootstrap.py
+          python3 deploy/commerce-preview/tests/verify-synthetic-model.py
+          python3 deploy/commerce-preview/tests/test-r2-scope.py
+          node --experimental-strip-types --no-warnings --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { isCommercePreviewHealthOnly as get } from './apps/backend/src/lib/medusa-runtime-config.ts';
+          const preview = { APP_ENV:'commerce-preview', NODE_ENV:'production', COMMERCE_PREVIEW_HEALTH_ONLY:'true' };
+          assert.equal(get(preview), true);
+          assert.equal(get({APP_ENV:'commerce-preview', NODE_ENV:'production'}), false);
+          assert.throws(() => get({...preview, APP_ENV:'staging'}));
+          assert.throws(() => get({...preview, NODE_ENV:'development'}));
+          for (const key of ['STRIPE_SECRET_KEY','NEXT_PUBLIC_STRIPE_KEY','STRIPE_WEBHOOK_SECRET'])
+            assert.throws(() => get({...preview,[key]:'inert-fixture'}));
+          JS
+      - name: Build and boot native ARM64 fixture without publishing or provider access
+        run: bash .github/qa/commerce-health-bootstrap-arm64.sh
