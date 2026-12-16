@@ -1,0 +1,48 @@
+# Merge with exact #278's root docker-compose.yml. No host ports or shared networks.
+name: 3dbyte-commerce-preview
+services:
+  storefront:
+    environment:
+      APP_ENV: commerce-preview
+      STRAPI_SERVER_URL: http://cms:1337
+    networks: [preview_apps, preview_state]
+  medusa:
+    networks: [preview_apps, preview_state]
+  medusa-worker:
+    networks: [preview_apps, preview_state]
+  cms:
+    networks: [preview_apps, preview_state]
+  postgres:
+    networks: [preview_state]
+  postgres-init:
+    networks: [preview_state]
+  redis:
+    networks: [preview_state]
+  stripe-ingress:
+    # Profile disabled until a sandbox destination and exact external route are separately approved.
+    profiles: [preview-stripe-ingress]
+    platform: linux/arm64
+    image: node:22.22.1-alpine
+    command: ["node", "/opt/stripe-ingress.cjs"]
+    user: "1000:1000"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 32
+    mem_limit: 128m
+    expose: ["8091"]
+    networks: [preview_apps]
+    volumes:
+      - type: bind
+        source: ./deploy/commerce-preview/stripe-ingress.cjs
+        target: /opt/stripe-ingress.cjs
+        read_only: true
+        bind:
+          create_host_path: false
+networks:
+  preview_apps:
+    driver: bridge
+  preview_state:
+    driver: bridge
+    internal: true

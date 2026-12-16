@@ -1,0 +1,101 @@
+"""Use a real Compose renderer on disposable synthetic settings, without a Docker daemon."""
+import copy
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+from urllib.parse import urlsplit
+
+here = Path(__file__).resolve().parent
+root = here.parents[2]
+capsule = here.parent
+spec = importlib.util.spec_from_file_location('preview', capsule / 'verify-compose.py')
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+compose_file = root / 'docker-compose.yml'
+if os.environ.get('COMPOSE_BASE_FILE'):
+    # Supports a checked-out exact candidate into which only capsule files were copied.
+    compose_file = Path(os.environ['COMPOSE_BASE_FILE']).resolve()
+compose = [os.environ['COMPOSE_BINARY']] if os.environ.get('COMPOSE_BINARY') else ['docker', 'compose']
+
+
+def fixture_values():
+    env = {k: 'synthetic-only' for k in sorted(set(re.findall(r'\$\{([A-Z0-9_]+):\?', compose_file.read_text())))}
+    env.update({
+        'APP_ENV':'commerce-preview','NODE_ENV':'production','COMPOSE_PROJECT_NAME':m.P,'COMPOSE_PROFILES':'',
+        'NEXT_PUBLIC_SITE_URL':m.SITE,'NEXT_PUBLIC_MEDUSA_BACKEND_URL':m.API,'NEXT_PUBLIC_STRAPI_URL':m.CMS,'STOREFRONT_URL':m.SITE,
+        'STORE_CORS':m.SITE,'ADMIN_CORS':m.API,'AUTH_CORS':m.SITE+','+m.API,'MEDUSA_BACKEND_URL':m.API,
+        'NEXT_PUBLIC_CDN_SPACE_DOMAIN':urlsplit(m.MEDIA).hostname,'CLOUDFLARE_R2_PUBLIC_URL':m.MEDIA,
+        'CLOUDFLARE_R2_ENDPOINT':'https://'+'a'*32+'.r2.cloudflarestorage.com','CLOUDFLARE_R2_BUCKET_NAME':m.BUCKET,
+        'POSTGRES_DB':m.DB,'POSTGRES_USER':'fixture','POSTGRES_PASSWORD':'synthetic-only',
+        'STRAPI_DATABASE_NAME':m.CMS_DB,'KARRIO_DATABASE_NAME':m.CARRIER_DB,
+        'MEILISEARCH_HOST':m.SEARCH,'MEILISEARCH_SERVER_HOST':m.SEARCH,'NEXT_PUBLIC_MEILISEARCH_HOST':m.SEARCH,
+        'MEILISEARCH_ADDRESS_INDEX_NAME':'preview_addresses','MEILISEARCH_LOCALITY_INDEX_NAME':'preview_localities',
+        'MEILISEARCH_KNOWLEDGE_REFERENCE_INDEX_NAME':'preview_knowledge_references',
+        'NEXT_PUBLIC_MEILISEARCH_INDEX_NAME':'preview_products','ORDER_EMAIL_TRACKING_BASE_URL':m.SITE,
+        'STRIPE_SECRET_KEY':'rk_test_synthetic_only','NEXT_PUBLIC_STRIPE_KEY':'pk_test_synthetic_only',
+        'STRIPE_WEBHOOK_SECRET':'whsec_synthetic_only','GOOGLE_CALLBACK_URL':m.SITE+'/auth/google/callback',
+        'KARRIO_TEST_MODE':'true','KARRIO_API_URL':'http://127.0.0.1:1',
+        'ORDER_EMAILS_ENABLED':'false','MAILDEV_ENABLED':'false','OTEL_SDK_DISABLED':'true',
+    })
+    for k,v in {'PRODUCT':'products','CATEGORY':'categories','BRAND':'brands','PRODUCT_DOCUMENT':'product_documents_public',
+                'BLOG':'blog','BLOG_CATEGORY':'blog_post_categories'}.items():
+        if k!='BLOG_CATEGORY': env['NEXT_PUBLIC_MEILISEARCH_'+k+'_INDEX_NAME']='preview_'+v
+        env['MEILISEARCH_'+k+'_INDEX_NAME']='preview_'+v
+    return env
+
+
+def other_scope(label, r2_hash):
+    return {
+        'hosts':[label+'.example.invalid',r2_hash+'.r2.cloudflarestorage.com'],
+        'buckets':['synthetic-'+label], 'projects':['3dbyte-'+label], 'networks':['synthetic-'+label],
+        'volumes':['synthetic-'+label], 'databases':['medusa','strapi','karrio'], 'stripe_sandboxes':['synthetic-'+label],
+    }
+
+inv={'classification':'synthetic','preview_stripe_sandbox':'synthetic-preview',
+     'protected':{'staging':other_scope('staging','b'*32),'production':other_scope('prod','c'*32)}}
+
+
+def render(profile=False):
+    with tempfile.TemporaryDirectory() as td:
+        envfile=Path(td)/'synthetic.env'
+        envfile.write_text(''.join(f'{k}={v}\n' for k,v in fixture_values().items()))
+        run=[*compose,'--project-directory',str(root),'--env-file',str(envfile),'-f',str(compose_file),
+             '-f',str(capsule/'compose.preview.yml')]
+        if profile: run+=['--profile','preview-stripe-ingress']
+        out=subprocess.run([*run,'config','--format','json'],check=True,stdout=subprocess.PIPE,
+            env={'PATH':os.defpath,'HOME':td},text=True)
+        return json.loads(out.stdout)
+
+base=render()
+active=render(True)
+
+def rejects(label, mutate, model=base, enable=False):
+    v=copy.deepcopy(model);i=copy.deepcopy(inv);mutate(v,i)
+    try:m.check(v,i,'synthetic',enable)
+    except m.Reject: print('PASS rejects '+label)
+    else:raise AssertionError(label)
+
+for mode,v in [(False,base),(True,active)]:m.check(v,inv,'synthetic',mode); print('PASS accepts isolated '+('opt-in Stripe' if mode else 'no routes'))
+rejects('shared Coolify project',lambda v,i:v.update(name='3dbyte-staging'))
+rejects('preview host found in protected origins',lambda v,i:i['protected']['staging']['hosts'].append(urlsplit(m.SITE).hostname))
+rejects('preview volume found in protected inventory',lambda v,i:i['protected']['staging']['volumes'].append(m.P+'_postgres_data'))
+rejects('shared or external app network',lambda v,i:v['networks']['preview_apps'].update(external=True))
+rejects('nonprivate state network',lambda v,i:v['networks']['preview_state'].update(internal=False))
+rejects('Postgres attached to proxy-app network',lambda v,i:v['services']['postgres']['networks'].update(preview_apps=None))
+rejects('Redis host port',lambda v,i:v['services']['redis'].update(ports=[{'published':'6379'}]))
+rejects('unexpected Coolify route',lambda v,i:v['services']['medusa'].update(labels={'traefik.enable':'true'}))
+rejects('existing DB name',lambda v,i:v['services']['medusa']['environment'].update(DATABASE_URL='postgresql://fixture:test@postgres:5432/medusa?sslmode=disable'))
+rejects('same cluster account endpoint as protected R2',lambda v,i:v['services']['medusa']['environment'].update(S3_ENDPOINT='https://'+'b'*32+'.r2.cloudflarestorage.com'))
+rejects('protected bucket',lambda v,i:i['protected']['production']['buckets'].append(m.BUCKET))
+rejects('protected Stripe sandbox',lambda v,i:i.update(preview_stripe_sandbox='synthetic-staging'))
+rejects('non-test payment settings',lambda v,i:v['services']['medusa']['environment'].update(STRIPE_SECRET_KEY='live-shaped-input'))
+rejects('mail key in preview',lambda v,i:v['services']['cms']['environment'].update(STRAPI_RESEND_API_KEY='synthetic-change'))
+rejects('missing internal CMS server URL',lambda v,i:v['services']['storefront']['environment'].pop('STRAPI_SERVER_URL'))
+rejects('unexpected Stripe gateway in default profile',lambda v,i:v['services'].update({'stripe-ingress':active['services']['stripe-ingress']}))
+rejects('future Stripe added host port',lambda v,i:v['services']['stripe-ingress'].update(ports=[{'published':'8091'}]),active,True)
+rejects('gateway target executable changed',lambda v,i:v['services']['stripe-ingress'].update(command=['sh']),active,True)
