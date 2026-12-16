@@ -99,3 +99,32 @@ rejects('missing internal CMS server URL',lambda v,i:v['services']['storefront']
 rejects('unexpected Stripe gateway in default profile',lambda v,i:v['services'].update({'stripe-ingress':active['services']['stripe-ingress']}))
 rejects('future Stripe added host port',lambda v,i:v['services']['stripe-ingress'].update(ports=[{'published':'8091'}]),active,True)
 rejects('gateway target executable changed',lambda v,i:v['services']['stripe-ingress'].update(command=['sh']),active,True)
+
+# Same CLI arguments as the v4.7.11 loader, with JSON to preserve only the
+# config model through a dependency-free test round-trip. Symfony's separate
+# relative bind normalization is reflected before the second render.
+wrapper = root / 'docker-compose.commerce-preview.yml'
+if wrapper.is_file():
+    with tempfile.TemporaryDirectory() as td:
+        tmp=Path(td)
+        clean_env={'PATH':os.defpath,'HOME':td,'COMPOSE_EXPERIMENTAL_GIT_REMOTE':'0','COMPOSE_EXPERIMENTAL_OCI_REMOTE':'0'}
+        command=[*compose,'--project-directory',str(root)]
+        envfile=tmp/'synthetic.env'
+        envfile.write_text(''.join(f'{k}={v}\n' for k,v in fixture_values().items()))
+        flat=json.loads(subprocess.check_output([*command,'-f',str(wrapper),'config','--no-interpolate','--no-path-resolution','--no-normalize','--format','json'],env=clean_env,text=True))
+        for service in flat['services'].values():
+            for mount in service.get('volumes',[]):
+                if isinstance(mount,dict) and mount.get('type')=='bind':
+                    src=mount.get('source','')
+                    if src and not src.startswith(('.','/','~','$')): mount['source']='./'+src
+        generated=tmp/'flattened-compose.json'
+        generated.write_text(json.dumps(flat))
+        def normalized(model): return {k:v for k,v in model.items() if not k.startswith('x-')}
+        for prof, expected in [(False,base),(True,active)]:
+            opts=['--profile','preview-stripe-ingress'] if prof else []
+            for entry in [wrapper,generated]:
+                model=json.loads(subprocess.check_output([*command,'--env-file',str(envfile),'-f',str(entry),*opts,'config','--format','json'],env=clean_env,text=True))
+                if normalized(model)!=normalized(expected):
+                    raise AssertionError('loader model differs from root+overlay')
+                m.check(model,inv,'synthetic',prof)
+                print('PASS single entrypoint and no-interpolation round-trip: '+entry.name+' profile='+str(prof))

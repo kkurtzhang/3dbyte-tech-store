@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Validate the normalized Compose model without printing variables or secret values."""
 import argparse
+from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -46,6 +48,48 @@ class Reject(Exception):
 def require(ok, name):
     if not ok:
         raise Reject(name)
+
+R2_HOST = r"[a-f0-9]{32}\.r2\.cloudflarestorage\.com"
+
+def r2_key_id_hash(value):
+    require(isinstance(value, str) and bool(value), 'R2 preview access key identifier')
+    return hashlib.sha256(('r2-access-key-id-v1:' + value).encode()).hexdigest()
+
+def check_r2(ep, key_id, inv, protected, mode, now=None):
+    """Validate a trusted operator scope receipt; never query R2 or read a secret key."""
+    require(bool(re.fullmatch(r'https://' + R2_HOST, ep)), 'R2 endpoint')
+    host=urlsplit(ep).hostname
+    if host not in protected['hosts']:
+        return
+    key=r2_key_id_hash(key_id)
+    scopes=inv.get('protected_r2_bucket_scopes')
+    require(isinstance(scopes,dict) and set(scopes)=={'staging','production'}, 'shared R2 protected inventory')
+    to_deny=set()
+    for env, section in inv['protected'].items():
+        bucket_map=scopes[env]
+        require(isinstance(bucket_map,dict) and set(bucket_map)==set(section['buckets']), 'shared R2 protected mappings')
+        for bucket,v in bucket_map.items():
+            require(isinstance(v,dict) and set(v)=={'account_host','key_id_sha256'}, 'shared R2 protected evidence fields')
+            endpoint=v['account_host']; hashes=v['key_id_sha256']
+            require(isinstance(endpoint,str) and re.fullmatch(R2_HOST,endpoint) and endpoint in section['hosts'], 'shared R2 protected account')
+            require(isinstance(hashes,list) and hashes and all(isinstance(x,str) and re.fullmatch('[a-f0-9]{64}',x) for x in hashes), 'shared R2 protected key hashes')
+            require(key not in hashes,'shared R2 credential reused by a protected environment')
+            if endpoint==host: to_deny.add(bucket)
+    require(bool(to_deny), 'shared R2 no known protected bucket in exact account')
+    e=inv.get('shared_r2_evidence')
+    require(isinstance(e,dict) and set(e)=={'kind','observed_at_utc','account_host','bucket','key_id_sha256',
+        'permission','scoped_buckets','operation','preview_result','protected_results'}, 'shared R2 evidence fields')
+    require(e['kind']==('synthetic' if mode=='synthetic' else 'provider-verified'), 'shared R2 evidence kind')
+    require(e['account_host']==host and e['bucket']==BUCKET and e['key_id_sha256']==key, 'shared R2 receipt identity')
+    require(e['permission']=='Object Read & Write' and e['scoped_buckets']==[BUCKET], 'shared R2 requires single-bucket scope')
+    time=e['observed_at_utc']
+    require(isinstance(time,str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z',time), 'shared R2 evidence timestamp')
+    try: observed=datetime.fromisoformat(time)
+    except ValueError: raise Reject('shared R2 evidence timestamp')
+    require(timedelta(0) <= (now or datetime.now(timezone.utc))-observed <= timedelta(hours=24), 'shared R2 evidence stale or future')
+    require(e['operation']=='ListObjectsV2-MaxKeys0' and e['preview_result']=='Allowed', 'shared R2 preview read-only probe')
+    require(e['protected_results']=={bucket:'AccessDenied' for bucket in to_deny}, 'shared R2 no explicit denial for every protected bucket')
+
 
 def check(config, inventory, mode, webhook):
     require(inventory.get('classification') == mode, 'inventory.classification')
@@ -145,10 +189,12 @@ def check(config, inventory, mode, webhook):
         for k in ('DEEPSEEK_API_KEY','LANGFUSE_PUBLIC_KEY','LANGFUSE_SECRET_KEY','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_TRACES_ENDPOINT'):
             val(svc,k,'')
     ep=svcs['medusa']['environment'].get('S3_ENDPOINT','')
-    u=urlsplit(ep)
-    require(bool(re.fullmatch(r'https://[a-f0-9]{32}\.r2\.cloudflarestorage\.com',ep)) and u.hostname not in protected['hosts'], 'R2 API endpoint independent and exact')
+    access_key_id=svcs['medusa']['environment'].get('S3_ACCESS_KEY_ID','')
+    check_r2(ep,access_key_id,inventory,protected,mode)
     val('medusa-worker','S3_ENDPOINT',ep)
     val('cms','AWS_ENDPOINT',ep)
+    val('medusa-worker','S3_ACCESS_KEY_ID',access_key_id)
+    val('cms','AWS_ACCESS_KEY_ID',access_key_id)
 
 def main():
     p=argparse.ArgumentParser()

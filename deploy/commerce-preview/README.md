@@ -28,16 +28,17 @@ to deploy or change an environment.
    both app DB names and separate storage/search addresses. Use the synthetic
    source tests for variable shape only. The source tests generate synthetic
    values in temporary storage and never contact a real provider.
-   The preflight blocks a reused R2 API host as well as a reused bucket:
-   a same-account preview bucket is not sufficient for this strict capsule.
+   The preview bucket must always be distinct. A [Cloudflare R2 S3 API
+   hostname identifies the account](https://developers.cloudflare.com/r2/get-started/s3/),
+   not a bucket. A same-account endpoint stays blocked unless the separate,
+   least-privilege scope and fresh read-only evidence below pass.
 3. Render using the expected Compose binary and pipe to the validator; never
    paste or attach the raw output, which contains secret values.
 
    ```sh
    set -o pipefail
    docker compose --project-directory . --env-file "$RESTRICTED_ENV_FILE" \
-     -f docker-compose.yml -f deploy/commerce-preview/compose.preview.yml \
-     config --format json |
+     -f docker-compose.commerce-preview.yml config --format json |
      python3 deploy/commerce-preview/verify-compose.py - "$VERIFIED_NONSECRET_INVENTORY"
    ```
 
@@ -48,6 +49,13 @@ to deploy or change an environment.
    Coolify-resolved Compose before applying any routes; a renamed project,
    shared networking, automatic host exposure or unexpected routes are a
    blocker, not a reason to bypass the validator.
+   For [Coolify v4.7.11's include loader](https://github.com/coollabsio/coolify/blob/v4.7.11/app/Services/ComposeIncludeFlattener.php),
+   set Base Directory to `/` and Compose Location to
+   `/docker-compose.commerce-preview.yml` once separately authorized. The
+   file uses one include with an ordered two-file list. Leave custom build
+   and start commands empty, keeping one source for Coolify's parser and engine.
+   For the future gateway bind, preserve the repository and recheck the final
+   rendered configuration before assigning any domain.
 4. The project owns two bridges. Only apps on the project application
    network may be considered for a separately approved protected route; the
    internal state network is never joined by the public proxy. PostgreSQL,
@@ -108,3 +116,30 @@ To rerun the offline capsule checks, from the checkout root:
 local Docker Compose renderer, and
 `node --test deploy/commerce-preview/tests/stripe-ingress.test.cjs`.
 The renderer does not start any containers; the Node test uses loopback only.
+
+## Same-account R2 exception (optional, denied by default)
+
+- Independently review [the Cloudflare token scope](https://developers.cloudflare.com/r2/api/tokens/):
+  fresh Object Read & Write token limited to the single preview bucket, never
+  an account-wide token or a credential shared with staging/production.
+- In the private operator inventory, add `protected_r2_bucket_scopes` grouped
+  by `staging` and `production`, with each existing listed R2 bucket mapped to
+  `{ "account_host": "...", "key_id_sha256": ["..."] }`. Use SHA-256 of UTF-8
+  `r2-access-key-id-v1:` + the access key **identifier**; this is not a secret
+  access key or a hash of one. No raw keys or account secrets belong in the receipt.
+- After separate approval, using the exact preview credential and the reviewed
+  account endpoint, record read-only `ListObjectsV2` with `MaxKeys=0` for the
+  preview and each inventoried protected bucket in that account. Require success
+  for preview and exactly `AccessDenied` for the others; timeout, not found,
+  skipped, or generic error is not proof. Do not fetch records or write to
+  protected buckets. Account/bucket scope still needs provider-console review;
+  these limited probes do not replace it.
+- Add a private `shared_r2_evidence` receipt containing `kind`
+  (`provider-verified` for real approval), `observed_at_utc` in ISO UTC,
+  `account_host`, `bucket`, `key_id_sha256`, `permission` (`Object Read & Write`),
+  `scoped_buckets` (the preview bucket only), `operation`
+  (`ListObjectsV2-MaxKeys0`), `preview_result` (`Allowed`), and
+  `protected_results` (each known same-account protected bucket to `AccessDenied`).
+  It expires after 24 hours and cannot be reused after token rotation. This is
+  operator-reviewed evidence, not a signed attestation from Cloudflare. Synthetic
+  receipts are tested locally and never accepted for actual preflight.
