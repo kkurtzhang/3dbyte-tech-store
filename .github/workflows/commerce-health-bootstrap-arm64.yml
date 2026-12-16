@@ -35,10 +35,10 @@ jobs:
           test "$GITHUB_EVENT_NAME" = pull_request
           [[ "$EVENT_HEAD" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$EVENT_HEAD"
-          test "$(git show -s --format=%P HEAD)" = 2fcc3a42e305b3861a417f0a925bc14101a766b3
-          test "$(git rev-parse HEAD^^{tree})" = 5da6270b171fc2597db2d32b4f4c2486336732c6
-          test "$(git rev-parse HEAD:.github/qa/commerce-health-bootstrap-arm64.sh)" = 952c9059aa207e166a10d6daece010cd890bacce
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 8
+          test "$(git show -s --format=%P HEAD)" = 6e33b12e804369026e89f8ba52484c2f405d6578
+          test "$(git rev-parse HEAD^^{tree})" = 20e277e823618afce551a358476dc84f90fe6b1d
+          test "$(git rev-parse HEAD:.github/qa/commerce-health-bootstrap-arm64.sh)" = 5977223249ba1a2babc559671d072e7e7403eaea
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 6
           test -z "$(git status --porcelain)"
           idx=$(mktemp)
           rm -f "$idx"
@@ -46,7 +46,7 @@ jobs:
           export GIT_INDEX_FILE="$idx"
           git read-tree HEAD
           git update-index --force-remove -- .github/qa/commerce-health-bootstrap-arm64.sh .github/workflows/commerce-health-bootstrap-arm64.yml
-          test "$(git write-tree)" = 94bd490628d6104194e64e2933adaf8b1acf7f27
+          test "$(git write-tree)" = 5ae7bf4fc620a34dc984c160f4ed2e3336b0658d
       - name: Use the pinned Node runtime
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:

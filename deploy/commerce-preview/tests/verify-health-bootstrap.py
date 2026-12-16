@@ -52,6 +52,8 @@ for key in ("medusa", "cms"):
     assert services[key]["depends_on"]["postgres-init"]["condition"] == "service_completed_successfully"
     assert services[key]["depends_on"]["meilisearch"]["condition"] == "service_healthy"
 assert services["medusa"]["environment"]["COMMERCE_PREVIEW_HEALTH_ONLY"] == "true"
+assert services["medusa"]["environment"]["MEILISEARCH_BACKEND_API_KEY"] == "inert-bootstrap-not-a-search-key"
+assert services["cms"]["environment"]["MEILISEARCH_CMS_API_KEY"] == ""
 assert services["medusa"]["environment"]["S3_ENDPOINT"] == "http://127.0.0.1:1"
 assert services["cms"]["environment"]["AWS_ENDPOINT"] == "http://127.0.0.1:1"
 search = services["meilisearch"]

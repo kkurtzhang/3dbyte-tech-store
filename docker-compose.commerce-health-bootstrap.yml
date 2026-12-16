@@ -129,7 +129,7 @@ services:
       MEDUSA_BACKEND_URL: http://medusa:9000
       MEDUSA_WORKER_MODE: server
       MEILISEARCH_ADDRESS_INDEX_NAME: bootstrap_address
-      MEILISEARCH_BACKEND_API_KEY: ''
+      MEILISEARCH_BACKEND_API_KEY: inert-bootstrap-not-a-search-key
       MEILISEARCH_BRAND_INDEX_NAME: bootstrap_brand
       MEILISEARCH_CATEGORY_INDEX_NAME: bootstrap_category
       MEILISEARCH_HOST: http://meilisearch:7700

@@ -14,8 +14,17 @@ cleanup() {
   trap - EXIT
   if [[ $created == 1 ]]; then
     if [[ $status != 0 ]]; then
-      # Status summaries are safe. Keep actual app logs and configuration private.
+      # Fixed labels/phrases only, never raw logs, config, query text or environment.
       "${dc[@]}" ps --all --format '{{.Service}} {{.State}} {{.Status}}' || true
+      local name container
+      for name in medusa cms; do
+        container=$("${dc[@]}" ps --all -q "$name" || true)
+        [[ "$container" =~ ^[0-9a-f]{64}$ ]] || continue
+        docker inspect --format "$name restart={{.RestartCount}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}" "$container" || true
+        timeout 6s docker logs --tail 120 "$container" 2>&1 |
+          grep -oE 'Running migrations|Migrations table created successfully|Migration scripts completed|Medusa app initialized|Server is ready|Strapi started successfully|Error starting server|Meilisearch options are required|Catalogue simulation safety check failed|server does not support SSL|database system is starting up|connection refused|ECONNREFUSED|Customer account coordination secret' |
+          sort -u || true
+      done
     fi
     "${dc[@]}" down --volumes --remove-orphans --rmi local --timeout 10 >/dev/null || status=1
   fi
@@ -53,7 +62,7 @@ arch() {
   test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = linux/arm64
 }
 for service in medusa cms postgres-init; do arch "$proj-$service"; done
-"${dc[@]}" up -d --no-build --pull never --wait --wait-timeout 480
+"${dc[@]}" up -d --no-build --pull never --wait --wait-timeout 250
 test "$(docker network inspect --format '{{.Internal}}' "${proj}_bootstrap_state")" = true
 for service in medusa cms postgres postgres-init redis meilisearch; do
   cid=$("${dc[@]}" ps --all -q "$service")

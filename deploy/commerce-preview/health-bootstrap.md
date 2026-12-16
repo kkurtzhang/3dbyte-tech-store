@@ -19,7 +19,10 @@ or checkout. Never repoint the stopped full preview application to this file.
    secrets elsewhere; supply Strapi's expected comma-separated app keys and
    encryption-key format. Do not set actual catalog/CMS, R2, Stripe, Google,
    Karrio or mail keys. A Meili master key goes to the Meili container only;
-   this health fixture does not exercise indexing or search.
+   this health fixture does not exercise indexing or search. Medusa has a
+   fixed non-secret constructor sentinel and skips all index startup loaders
+   in this mode. It is not a search key. Never configure a Meili master key
+   on either app.
 3. Verify the actual normalized Coolify output resolves only the six
    bootstrap services and the UUID-owned, internal-only bridge and volumes.
    Compare to the synthetic check with the official Compose renderer. No
