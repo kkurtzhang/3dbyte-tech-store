@@ -125,7 +125,7 @@ images() {
   # Fresh, non-reusable values are only for the lifetime of these containers.
   cat > "$temp/env/backend" <<EOF
 NODE_ENV=production
-DATABASE_URL=postgres://fixture:$pg_pass@postgres:5432/medusa
+DATABASE_URL=postgres://fixture:$pg_pass@postgres:5432/medusa?sslmode=disable
 REDIS_URL=redis://redis:6379/0
 JWT_SECRET=$(openssl rand -hex 32)
 COOKIE_SECRET=$(openssl rand -hex 32)

@@ -21,6 +21,9 @@ jobs:
     timeout-minutes: 45
     env:
       REVIEW_BASE: 0c61aa5ef6935e62b5cf769d6b35302984fc54a7
+      PRIOR_BOOT_HEAD: 04c6347aafc67b4be80d42390830e80bfd74aa62
+      PRIOR_BOOT_TREE: 347b879b423690fed73c4f0173515ae3cb88ccbf
+      EXPECTED_FIXTURE_BLOB: ac742c44afa1b2538f33cef9624a90514a9d8f91
       PRIOR_QA_HEAD: 96031c395c2db8e0dffd8b3482a6589d05ba175a
       PRIOR_QA_TREE: 6121ea92031b357a626af22f94dcb5ae2162f45e
       REVIEW_PARENT_TREE: 88aa64d07aaf2271d0107ef4a4ad60a5c356c3d8
@@ -47,21 +50,25 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 5
       - name: Check that the candidate only adds this verification
         env:
           EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EVENT_HEAD"
-          test "$(git show -s --format=%P HEAD)" = "$PRIOR_QA_HEAD"
+          test "$(git show -s --format=%P HEAD)" = "$PRIOR_BOOT_HEAD"
+          test "$(git rev-parse "$PRIOR_BOOT_HEAD^{tree}")" = "$PRIOR_BOOT_TREE"
+          test "$(git show -s --format=%P "$PRIOR_BOOT_HEAD")" = "$PRIOR_QA_HEAD"
           test "$(git rev-parse "$PRIOR_QA_HEAD^{tree}")" = "$PRIOR_QA_TREE"
           app_parent="$(git show -s --format=%P "$PRIOR_QA_HEAD")"
           [[ "$app_parent" =~ ^[0-9a-f]{40}$ ]]
           test "$(git show -s --format=%P "$app_parent")" = "$REVIEW_BASE"
           test "$(git rev-parse "$app_parent^{tree}")" = "$REVIEW_PARENT_TREE"
           test "$(git diff --name-status "$app_parent" "$PRIOR_QA_HEAD")" = "$(printf 'A\t.github/qa/commerce-combined-arm64.sh\nA\t.github/workflows/commerce-combined-arm64.yml')"
-          test "$(git diff --name-status "$PRIOR_QA_HEAD" HEAD)" = "$(printf 'M\t.github/qa/commerce-combined-arm64.sh\nM\t.github/workflows/commerce-combined-arm64.yml')"
+          test "$(git diff --name-status "$PRIOR_QA_HEAD" "$PRIOR_BOOT_HEAD")" = "$(printf 'M\t.github/qa/commerce-combined-arm64.sh\nM\t.github/workflows/commerce-combined-arm64.yml')"
+          test "$(git diff --name-status "$PRIOR_BOOT_HEAD" HEAD)" = "$(printf 'M\t.github/qa/commerce-combined-arm64.sh\nM\t.github/workflows/commerce-combined-arm64.yml')"
+          test "$(git rev-parse HEAD:.github/qa/commerce-combined-arm64.sh)" = "$EXPECTED_FIXTURE_BLOB"
           test -z "$(git status --porcelain)"
       - name: Build and inspect release images locally without publishing
         run: bash scripts/security/check-commerce-arm64-images.sh
