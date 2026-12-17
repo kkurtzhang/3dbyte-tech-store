@@ -6,6 +6,9 @@ import { Metadata } from "next"
 import type { ProductSourceContext } from "@/features/product/lib/product-detail-content"
 import { productCanonicalPath } from "@/lib/seo/site-metadata"
 import { getPricingContext } from "@/lib/medusa/regions.server"
+import { isPreviewBrowseIngress } from "@/lib/commerce-preview/browse-ingress"
+import { getVariantPriceDisplay } from "@/lib/util/preorder-pricing"
+import { formatCustomerPrice } from "@/lib/pricing/customer-pricing"
 
 // Revalidate every hour
 export const revalidate = 3600
@@ -70,6 +73,19 @@ export default async function ProductPage({
         <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
           We could not load live or cached product information. Please try again shortly.
         </p>
+      </main>
+    )
+  }
+
+  if (isPreviewBrowseIngress(process.env)) {
+    const price = pageData.status === "live"
+      ? getVariantPriceDisplay(pageData.product.variants?.[0])?.price
+      : undefined
+    return (
+      <main className="container space-y-4 py-12">
+        <h1 className="text-3xl font-semibold">{pageData.product.title}</h1>
+        {price && <p>{formatCustomerPrice(price.amount, price.currency_code)}</p>}
+        <p role="status">Preview only. This sample product is not available for purchase.</p>
       </main>
     )
   }

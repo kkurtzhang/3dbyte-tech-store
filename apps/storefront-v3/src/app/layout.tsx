@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { isPreviewBrowseIngress } from "@/lib/commerce-preview/browse-ingress";
 import { Suspense, type ReactNode } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "@/styles/globals.css";
@@ -34,6 +36,7 @@ export default function RootLayout({
 }: Readonly<{
   children: ReactNode;
 }>) {
+  const browseOnly = isPreviewBrowseIngress(process.env);
   const blogEnabled = isBlogEnabled();
 
   return (
@@ -52,6 +55,18 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <NuqsAdapter>
+            {browseOnly ? (
+              <>
+                <header className="border-b">
+                  <nav aria-label="Preview navigation" className="container flex gap-6 py-4">
+                    <Link href="/">Private commerce preview</Link>
+                    <Link href="/shop">Shop</Link>
+                    <Link href="/search">Search products</Link>
+                  </nav>
+                </header>
+                {children}
+              </>
+            ) : (
             <CartProvider>
               <SavedItemsProvider>
                 <WishlistProvider>
@@ -70,6 +85,7 @@ export default function RootLayout({
                 </WishlistProvider>
               </SavedItemsProvider>
             </CartProvider>
+            )}
           </NuqsAdapter>
         </ThemeProvider>
       </body>

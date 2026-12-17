@@ -14,7 +14,7 @@ import type { MedusaProduct } from "@/lib/medusa/types"
 type SearchSuggestionProduct =
   Awaited<ReturnType<typeof sdk.store.product.list>>["products"][number]
 
-export function SearchInput() {
+export function SearchInput({ browseOnly = false }: { browseOnly?: boolean }) {
   const router = useRouter()
   const [query, setQuery] = useQueryState("q", {
     shallow: false,
@@ -130,6 +130,14 @@ export function SearchInput() {
   }
 
   const handleSuggestionClick = (product: SearchSuggestionProduct) => {
+    if (browseOnly) {
+      // Preview only supports this fixture. A normal navigation cannot lose
+      // to the pending, debounced query update in the active search page.
+      if (product.handle === "commerce-preview-smoke") {
+        window.location.assign("/products/commerce-preview-smoke")
+      }
+      return
+    }
     const isBundle = getBundleLink(product as MedusaProduct) !== null
     setShowDropdown(false)
     setValue(product.title!)

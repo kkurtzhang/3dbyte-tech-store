@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import { isPreviewBrowseIngress } from "@/lib/commerce-preview/browse-ingress"
 import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
@@ -345,6 +346,16 @@ function GuidesHelpSection({ section }: { section?: HomepageGuidesHelpSection | 
 }
 
 export default async function Home() {
+  if (isPreviewBrowseIngress(process.env)) {
+    return (
+      <main className="container space-y-5 py-12">
+        <h1 className="text-3xl font-semibold">Private commerce preview</h1>
+        <p>Browse and search the sample catalogue. Ordering and account actions are not available.</p>
+        <Link href="/search" className="underline">Open catalogue search</Link>
+      </main>
+    )
+  }
+
   const [
     productsResult,
     collections,

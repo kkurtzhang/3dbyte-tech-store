@@ -1,3 +1,4 @@
+import { isPreviewBrowseIngress } from "@/lib/commerce-preview/browse-ingress";
 import { SearchInput } from "@/features/search/components/search-input";
 import { SearchResults } from "@/features/search/components/search-results";
 import { searchProducts, type ProductSearchParams } from "@/lib/search/products";
@@ -51,6 +52,7 @@ export async function generateMetadata({
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
   const params = await searchParams;
+  const browseOnly = isPreviewBrowseIngress(process.env);
   const query = normalizeSearchQuery(params.q);
   const sort = params.sort || "newest";
   const effectiveInStock = params.inStock !== "false";
@@ -126,7 +128,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           </div>
           <div className="flex w-full items-center gap-2 md:w-auto">
             <div className="flex-1 md:flex-none">
-              <SearchInput />
+              <SearchInput browseOnly={browseOnly} />
             </div>
             <ShopSort basePath="/search" />
           </div>
@@ -143,7 +145,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           {query ? `Showing results for "${query}"` : "Browse all products"}
         </div>
         <Suspense fallback={<div className="h-96 animate-pulse bg-muted/20" />}>
-          <SearchResults initialHits={products} initialQuery={query} />
+          <SearchResults initialHits={products} initialQuery={query} browseOnly={browseOnly} />
         </Suspense>
       </div>
     </ListingLayout>
