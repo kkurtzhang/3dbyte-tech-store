@@ -1,0 +1,39 @@
+{
+  "services": {
+    "medusa": {
+      "networks": ["preview_stripe_api"]
+    },
+    "stripe-api-egress": {
+      "image": "${PREVIEW_STRIPE_EGRESS_IMAGE:?Set a reviewed Node 22 Alpine image pinned by digest}",
+      "platform": "linux/arm64",
+      "user": "1000:1000",
+      "init": true,
+      "read_only": true,
+      "cap_drop": ["ALL"],
+      "cap_add": ["NET_BIND_SERVICE"],
+      "security_opt": ["no-new-privileges:true"],
+      "pids_limit": 32,
+      "mem_limit": "96m",
+      "restart": "unless-stopped",
+      "command": ["node", "/opt/stripe-api-egress.cjs"],
+      "environment": {
+        "PREVIEW_STRIPE_API_RESOLVER": "${PREVIEW_STRIPE_API_RESOLVER:?Set a reviewed IPv4 DNS resolver}"
+      },
+      "networks": {
+        "preview_stripe_api": {"aliases": ["api.stripe.com"]},
+        "preview_stripe_api_egress": {"gw_priority": 1}
+      },
+      "volumes": [{
+        "type": "bind",
+        "source": "./deploy/commerce-preview/staged/stripe-api-egress.cjs",
+        "target": "/opt/stripe-api-egress.cjs",
+        "read_only": true,
+        "bind": {"create_host_path": false}
+      }]
+    }
+  },
+  "networks": {
+    "preview_stripe_api": {"driver": "bridge", "internal": true},
+    "preview_stripe_api_egress": {"driver": "bridge", "internal": false}
+  }
+}
