@@ -32,6 +32,18 @@ class BrowseCompose(unittest.TestCase):
         with self.assertRaises(Reject):
             check_browse(a, b, c, inv, effective_raw=True)
 
+    def test_access_route_path_normalization_is_explicit_and_required(self):
+        flag = "--disable-path-normalization=false"
+        command = self.browse["services"]["preview-connector"]["command"]
+        self.assertLess(command.index(flag), command.index("run"))
+        for value in (None, "--disable-path-normalization=true"):
+            with self.subTest(value=value), self.assertRaises(Reject):
+                candidate = copy.deepcopy(self.browse)
+                candidate["services"]["preview-connector"]["command"] = [
+                    arg if arg != flag else value for arg in command if arg != flag or value is not None
+                ]
+                check_browse(self.first, self.second, candidate, INVENTORY)
+
     def test_mismatches_are_rejected(self):
         for label, change in {
             "published port": lambda c: c["services"]["preview-connector"].update(ports=[{"published": "3000"}]),

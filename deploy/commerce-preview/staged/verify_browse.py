@@ -20,7 +20,7 @@ ORIGINS = {
     "NEXT_PUBLIC_CDN_SPACE_DOMAIN": "",
 }
 COMMAND = ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:2000",
-           "run", "--token-file", "/run/secrets/" + SECRET]
+           "--disable-path-normalization=false", "run", "--token-file", "/run/secrets/" + SECRET]
 IMAGE_RE = re.compile(r"cloudflare/cloudflared:(20\d{2})\.(0?[1-9]|1[0-2])\.\d+@sha256:[a-f0-9]{64}")
 
 

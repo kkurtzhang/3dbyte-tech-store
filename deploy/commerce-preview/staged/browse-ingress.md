@@ -50,9 +50,11 @@ browse mode.
    a short session, no Bypass and no alternate hostnames or broader overlapping
    allow policies. Bypass content caching for the entire preview hostname. At
    the dedicated tunnel, require **Protect with Access** using the exact
-   team and this application's audience. Enable the version-appropriate URL
-   normalization for Access-protected ingress and read back the saved
-   configuration. Use only tunnel-scoped, owner-controlled credentials.
+   team and this application's audience. The connector explicitly enables
+   path normalization with `--disable-path-normalization=false` before
+   `run`; verify this command in the effective model and read back the
+   saved Access routing configuration. Use only tunnel-scoped,
+   owner-controlled credentials.
    Store the token in a runtime-only file ending in
    `/<exact_app_uuid>/cloudflared.token`. Confirm only the intended connector
    UID 65532 and operators can read the file (without displaying it). A file
@@ -103,6 +105,7 @@ Stripe, shipping and full checkout still require separate validation.
 ## References and local checks
 
 - [Cloudflare Access public applications](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
+- [Cloudflare Tunnel path normalization](https://developers.cloudflare.com/changelog/post/2026-10-22-cloudflared-path-normalization/)
 - [Cloudflare Tunnel origin and Access settings](https://developers.cloudflare.com/tunnel/reference/origin-parameters/)
 - [Cloudflare Tunnel firewall destinations](https://developers.cloudflare.com/tunnel/configuration/)
 - [Compose isolated networks](https://docs.docker.com/reference/compose-file/networks/)

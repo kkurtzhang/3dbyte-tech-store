@@ -26,7 +26,7 @@
     },
     "preview-connector": {
       "image": "${PREVIEW_CLOUDFLARED_IMAGE:?Set independently reviewed Cloudflare connector image pinned by digest}",
-      "command": ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:2000", "run", "--token-file", "/run/secrets/preview_cloudflared_token"],
+      "command": ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:2000", "--disable-path-normalization=false", "run", "--token-file", "/run/secrets/preview_cloudflared_token"],
       "depends_on": {"storefront": {"condition": "service_healthy"}},
       "user": "65532:65532",
       "read_only": true,
