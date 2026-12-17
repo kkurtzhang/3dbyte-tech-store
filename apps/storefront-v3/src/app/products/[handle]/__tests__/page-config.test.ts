@@ -4,10 +4,9 @@ import path from "node:path"
 import ProductPage, { generateMetadata } from "../page"
 import { render, screen } from "@testing-library/react"
 import { loadProductPageData } from "@/features/product/lib/load-product-page-data"
-import { getProductByHandle } from "@/lib/medusa/products"
+import { getPricingContext } from "@/lib/medusa/regions.server"
 
 jest.mock("@/lib/medusa/products", () => ({
-  getProductByHandle: jest.fn(),
   getProductHandles: jest.fn(),
 }))
 
@@ -31,10 +30,13 @@ describe("product detail route config", () => {
   })
 
   it("does not bake the site name into product metadata titles", async () => {
-    ;(getProductByHandle as jest.Mock).mockResolvedValue({
-      title: "Polymaker PETG Black 1kg",
-      description: "Tough PETG filament",
-      thumbnail: "https://cdn.example.com/petg.jpg",
+    ;(loadProductPageData as jest.Mock).mockResolvedValue({
+      status: "live",
+      product: {
+        title: "Polymaker PETG Black 1kg",
+        description: "Tough PETG filament",
+        thumbnail: "https://cdn.example.com/petg.jpg",
+      },
     })
 
     await expect(
@@ -61,6 +63,7 @@ describe("protected browse-only fixture presentation", () => {
   }
 
   beforeEach(() => {
+    jest.resetAllMocks()
     ;(loadProductPageData as jest.Mock).mockResolvedValue({
       status: "live",
       product: {
@@ -75,6 +78,27 @@ describe("protected browse-only fixture presentation", () => {
     else process.env.APP_ENV = originalAppEnv
     if (originalBrowse === undefined) delete process.env.COMMERCE_PREVIEW_BROWSE_INGRESS
     else process.env.COMMERCE_PREVIEW_BROWSE_INGRESS = originalBrowse
+  })
+
+  it("uses the same Australian catalogue as the preview heading for metadata", async () => {
+    process.env.APP_ENV = "commerce-preview"
+    process.env.COMMERCE_PREVIEW_BROWSE_INGRESS = "true"
+    const pricing = { region_id: "reg_fixture", country_code: "au", currency_code: "aud" }
+    ;(getPricingContext as jest.Mock).mockResolvedValue(pricing)
+
+    const metadata = await generateMetadata(props)
+    expect(loadProductPageData).toHaveBeenCalledWith("commerce-preview-smoke", pricing)
+    render(await ProductPage(props))
+    expect(metadata.title).toBe(screen.getByRole("heading").textContent)
+    expect(metadata.openGraph?.title).toBe("Commerce Preview Smoke")
+    expect(metadata.alternates?.canonical).toBe("/products/commerce-preview-smoke")
+  })
+
+  it("distinguishes a missing product from a temporary outage", async () => {
+    ;(loadProductPageData as jest.Mock).mockResolvedValueOnce(null)
+    expect((await generateMetadata(props)).title).toBe("Product Not Found")
+    ;(loadProductPageData as jest.Mock).mockResolvedValueOnce({ status: "unavailable" })
+    expect((await generateMetadata(props)).title).toBe("Product catalogue temporarily unavailable")
   })
 
   it("renders the fixture price and the non-purchase notice instead of purchase controls", async () => {

@@ -14,6 +14,28 @@ import type { MedusaProduct } from "@/lib/medusa/types"
 type SearchSuggestionProduct =
   Awaited<ReturnType<typeof sdk.store.product.list>>["products"][number]
 
+async function previewAutocomplete(query: string): Promise<{ products: SearchSuggestionProduct[] }> {
+  const params = new URLSearchParams({ q: query.trim().replace(/\s+/g, " ").slice(0, 80) })
+  const pricing = getClientPricingContext()
+  if (typeof pricing.region_id === "string" && /^reg_[A-Za-z0-9]{4,64}$/.test(pricing.region_id) &&
+      pricing.country_code === "au" && pricing.currency_code === "aud") {
+    params.set("region_id", pricing.region_id)
+    params.set("country_code", "au")
+  }
+  // Keep the signed-in preview cookie on this origin. Never use a build-baked
+  // backend URL or fall through to another service if the preview read fails.
+  const response = await fetch(`/store/products?${params}`, {
+    credentials: "same-origin",
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+  })
+  if (!response.ok) throw new Error("Preview suggestions are unavailable")
+
+  const { products } = (await response.json()) as { products: SearchSuggestionProduct[] }
+  return { products: products.filter((product) => product.handle === "commerce-preview-smoke") }
+}
+
 export function SearchInput({ browseOnly = false }: { browseOnly?: boolean }) {
   const router = useRouter()
   const [query, setQuery] = useQueryState("q", {
@@ -26,9 +48,11 @@ export function SearchInput({ browseOnly = false }: { browseOnly?: boolean }) {
   const [showDropdown, setShowDropdown] = useState(false)
   const [suggestions, setSuggestions] = useState<SearchSuggestionProduct[]>([])
   const [isSearching, setIsSearching] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(-1)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const latestSearch = useRef(0)
 
   // Sync internal state with URL query
   useEffect(() => {
@@ -84,7 +108,7 @@ export function SearchInput({ browseOnly = false }: { browseOnly?: boolean }) {
   }, [showDropdown, suggestions, selectedIndex])
 
   // Debounced search for autocomplete using Medusa SDK
-  const performSearch = useCallback(async (searchTerm: string) => {
+  const performSearch = useCallback(async (searchTerm: string, searchId: number) => {
     if (!searchTerm.trim()) {
       setSuggestions([])
       setShowDropdown(false)
@@ -93,23 +117,37 @@ export function SearchInput({ browseOnly = false }: { browseOnly?: boolean }) {
     }
 
     setIsSearching(true)
+    setUnavailable(false)
     try {
-      const { products } = await sdk.store.product.list({
-        q: searchTerm,
-        limit: 6,
-        ...getClientPricingContext(),
-        fields:
-          "id,handle,title,thumbnail,*variants,*variants.calculated_price,*variants.prices,*bundle",
-      })
+      const { products } = browseOnly
+        ? await previewAutocomplete(searchTerm)
+        : await sdk.store.product.list({
+            q: searchTerm,
+            limit: 6,
+            ...getClientPricingContext(),
+            fields:
+              "id,handle,title,thumbnail,*variants,*variants.calculated_price,*variants.prices,*bundle",
+          })
+      if (searchId !== latestSearch.current) return
       setSuggestions(products)
       setShowDropdown(true)
       setSelectedIndex(-1)
     } catch (error) {
+      if (searchId !== latestSearch.current) return
       console.error("Autocomplete search failed:", error)
       setSuggestions([])
+      if (browseOnly) {
+        setUnavailable(true)
+        setShowDropdown(true)
+      }
     } finally {
-      setIsSearching(false)
+      if (searchId === latestSearch.current) setIsSearching(false)
     }
+  }, [browseOnly])
+
+  useEffect(() => () => {
+    ++latestSearch.current
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current)
   }, [])
 
   const handleSearch = (term: string) => {
@@ -120,10 +158,17 @@ export function SearchInput({ browseOnly = false }: { browseOnly?: boolean }) {
       clearTimeout(searchTimeoutRef.current)
     }
 
-    // Debounce search
-    searchTimeoutRef.current = setTimeout(() => {
-      performSearch(term)
-    }, 300)
+    const searchId = ++latestSearch.current
+    setSuggestions([])
+    setShowDropdown(false)
+    setUnavailable(false)
+    setIsSearching(false)
+
+    if (term.trim()) {
+      searchTimeoutRef.current = setTimeout(() => {
+        performSearch(term, searchId)
+      }, 300)
+    }
 
     // Update URL query (throttled by useQueryState)
     setQuery(term)
@@ -146,6 +191,10 @@ export function SearchInput({ browseOnly = false }: { browseOnly?: boolean }) {
   }
 
   const handleClear = () => {
+    ++latestSearch.current
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current)
+    setIsSearching(false)
+    setUnavailable(false)
     setValue("")
     setQuery("")
     setSuggestions([])
@@ -272,6 +321,10 @@ export function SearchInput({ browseOnly = false }: { browseOnly?: boolean }) {
                 <ArrowRight className="h-4 w-4" />
               </button>
             </>
+          ) : unavailable ? (
+            <div role="status" className="p-4 text-center text-sm text-muted-foreground">
+              Suggestions are temporarily unavailable.
+            </div>
           ) : value.trim() ? (
             <div className="p-4 text-center text-sm text-muted-foreground">
               No products found

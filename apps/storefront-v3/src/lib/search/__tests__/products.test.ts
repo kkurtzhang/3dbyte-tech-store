@@ -149,6 +149,14 @@ const createMockMedusaProduct = (overrides: Record<string, unknown> = {}) => ({
 // ============================================================================
 
 describe("searchProducts", () => {
+  it("can query the bounded preview index without making facet assumptions", async () => {
+    mockClient.__mockSearch.mockResolvedValue(createMockMeilisearchResponse([createMockProductHit()]))
+
+    await expect(searchProducts({ query: "preview", includeFacets: false })).resolves.toMatchObject({ totalCount: 1 })
+    expect(mockClient.__mockSearch).toHaveBeenCalledTimes(1)
+    expect(mockClient.__mockSearch.mock.calls[0][1]).not.toHaveProperty("facets")
+  })
+
   // -------------------------------------------------------------------------
   // Basic Functionality
   // -------------------------------------------------------------------------

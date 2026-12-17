@@ -1,4 +1,5 @@
 import { isPreviewBrowseIngress } from "@/lib/commerce-preview/browse-ingress";
+import { PreviewSearchFilters, previewAvailabilityUrl } from "@/features/search/components/preview-search-filters";
 import { SearchInput } from "@/features/search/components/search-input";
 import { SearchResults } from "@/features/search/components/search-results";
 import { searchProducts, type ProductSearchParams } from "@/lib/search/products";
@@ -56,6 +57,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const query = normalizeSearchQuery(params.q);
   const sort = params.sort || "newest";
   const effectiveInStock = params.inStock !== "false";
+  const previewInStockOnly = params.inStock === "true";
   const pricing = await getPricingContext();
 
   // Parse filters from searchParams for initial fetch
@@ -69,10 +71,11 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   // Build search params using the working lib/search/products interface
   const searchRequest: ProductSearchParams = {
     query,
-    sort,
+    sort: browseOnly ? undefined : sort,
     limit: 20,
     pricing,
-    filters: {
+    includeFacets: browseOnly ? false : undefined,
+    filters: browseOnly ? undefined : {
       categoryIds: categoryIds.length > 0 ? categoryIds : undefined,
       brandIds: brandIds.length > 0 ? brandIds : undefined,
       collectionIds: collectionIds.length > 0 ? collectionIds : undefined,
@@ -87,7 +90,15 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   const result = await searchProducts(searchRequest);
 
-  const { products: rawProducts, totalCount, degradedMode } = result;
+  const { degradedMode } = result;
+  const previewProducts = browseOnly
+    ? result.products.filter((product) => product.handle === "commerce-preview-smoke")
+    : [];
+  const rawProducts = browseOnly
+    ? previewProducts.filter((product) => !previewInStockOnly || product.in_stock === true)
+    : result.products;
+  const totalCount = browseOnly ? rawProducts.length : result.totalCount;
+  const hasKnownAvailability = previewProducts.some((product) => typeof product.in_stock === "boolean");
 
   // Transform ProductHit[] to format expected by ProductCard
   const products = rawProducts.map((p) => ({
@@ -130,15 +141,23 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
             <div className="flex-1 md:flex-none">
               <SearchInput browseOnly={browseOnly} />
             </div>
-            <ShopSort basePath="/search" />
+            {!browseOnly && <ShopSort basePath="/search" />}
           </div>
         </div>
       }
-      sidebar={
+      mobileFilterResetUrl={browseOnly ? previewAvailabilityUrl(query, false) : undefined}
+      sidebar={browseOnly ? (
+        <PreviewSearchFilters
+          query={query}
+          inStockOnly={previewInStockOnly}
+          hasKnownAvailability={hasKnownAvailability}
+          unavailable={result.error}
+        />
+      ) : (
         <Suspense fallback={<div className="space-y-4"><div className="h-20 animate-pulse bg-muted/20" /><div className="h-20 animate-pulse bg-muted/20" /><div className="h-20 animate-pulse bg-muted/20" /></div>}>
           <SearchFilters searchQuery={query} />
         </Suspense>
-      }
+      )}
     >
       <div className="flex-1">
         <div role="status" aria-live="polite" className="sr-only">

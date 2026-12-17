@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
-import { getProductByHandle, getProductHandles } from "@/lib/medusa/products"
+import { cache } from "react"
+import { getProductHandles } from "@/lib/medusa/products"
 import { ProductTemplate } from "@/features/product/templates/product-template"
 import { loadProductPageData } from "@/features/product/lib/load-product-page-data"
 import { Metadata } from "next"
@@ -21,20 +22,30 @@ export async function generateStaticParams() {
   }))
 }
 
+// Share a single region-aware catalogue read for this request only.
+const readProductPage = cache(async (handle: string) =>
+  loadProductPageData(handle, await getPricingContext())
+)
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ handle: string }>
 }): Promise<Metadata> {
   const { handle } = await params
-  const product = await getProductByHandle(handle)
+  const pageData = await readProductPage(handle)
 
-  if (!product) {
+  if (!pageData) {
     return {
       title: "Product Not Found",
     }
   }
 
+  if (pageData.status === "unavailable") {
+    return { title: "Product catalogue temporarily unavailable" }
+  }
+
+  const { product } = pageData
   const canonical = productCanonicalPath(handle)
 
   return {
@@ -59,8 +70,7 @@ export default async function ProductPage({
 }) {
   const { handle } = await params
   const { from, fromLabel } = await searchParams
-  const pricing = await getPricingContext()
-  const pageData = await loadProductPageData(handle, pricing)
+  const pageData = await readProductPage(handle)
 
   if (!pageData) {
     notFound()
