@@ -22,7 +22,7 @@ interface WishlistContextType {
 
 const WishlistContext = createContext<WishlistContextType | undefined>(undefined)
 
-export function WishlistProvider({ children }: { children: ReactNode }) {
+export function WishlistProvider({ children, enabled = true }: { children: ReactNode; enabled?: boolean }) {
   const [wishlist, setWishlist] = useState<WishlistItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const { addItem: addToCart } = useCart()
@@ -39,10 +39,12 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    void loadWishlist()
-  }, [loadWishlist])
+    if (enabled) void loadWishlist()
+    else setIsLoading(false)
+  }, [enabled, loadWishlist])
 
   const addToWishlist = useCallback(async (item: WishlistItem) => {
+    if (!enabled) return { success: false as const, error: "Wishlist is disabled in this private preview." }
     if (wishlist.some((wishlistItem) => wishlistItem.id === item.id)) {
       return { success: true }
     }
@@ -54,7 +56,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     }
 
     return result
-  }, [wishlist])
+  }, [enabled, wishlist])
 
   const removeFromWishlist = useCallback(async (id: string) => {
     const existingItem = wishlist.find(

@@ -1,5 +1,7 @@
 "use server"
 
+import { getScopedCartId } from "@/lib/commerce-preview/review-cart-cookie"
+
 import { cookies } from "next/headers"
 import { revalidatePath } from "next/cache"
 import {
@@ -29,7 +31,7 @@ export async function createShoppingCartAction() {
 
 export async function getCartAction(): Promise<MedusaCart | null> {
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return null
 
@@ -114,7 +116,7 @@ export async function updateLineItemAction(lineItemId: string, quantity: number)
   }
 
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return { success: false, error: "No cart found" }
 
@@ -133,7 +135,7 @@ export async function deleteLineItemAction(lineItemId: string) {
   }
 
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return { success: false, error: "No cart found" }
 

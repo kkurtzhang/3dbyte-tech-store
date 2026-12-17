@@ -1,5 +1,7 @@
 "use server"
 
+import { getScopedCartId } from "@/lib/commerce-preview/review-cart-cookie"
+
 import { cookies } from "next/headers"
 import { z } from "zod"
 import { CUSTOMER_TOKEN_COOKIE } from "@/lib/auth/session-cookies"
@@ -14,7 +16,7 @@ const selection = z.array(z.object({
 export async function addFilamentMixAction(expectedCartId: string, items: z.infer<typeof selection>, operation: string) {
   const parsed = selection.safeParse(items)
   const jar = await cookies()
-  const cartId = jar.get("_medusa_cart_id")?.value
+  const cartId = getScopedCartId(jar)
   if (!z.string().uuid().safeParse(operation).success || !parsed.success || !cartId || cartId !== expectedCartId || !/^cart_[\w-]+$/.test(cartId)) return { success: false }
 
   const token = jar.get(CUSTOMER_TOKEN_COOKIE)?.value

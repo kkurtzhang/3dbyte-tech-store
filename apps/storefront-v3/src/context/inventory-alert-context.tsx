@@ -32,13 +32,14 @@ interface InventoryAlertContextType {
 
 const InventoryAlertContext = createContext<InventoryAlertContextType | undefined>(undefined)
 
-export function InventoryAlertProvider({ children }: { children: React.ReactNode }) {
+export function InventoryAlertProvider({ children, enabled = true }: { children: React.ReactNode; enabled?: boolean }) {
   const [alerts, setAlerts] = useState<InventoryAlert[]>([])
   const [customerEmail, setCustomerEmail] = useState<string | undefined>()
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
+    if (!enabled) { setIsLoading(false); return }
     let isMounted = true
 
     async function loadAlerts() {
@@ -62,9 +63,10 @@ export function InventoryAlertProvider({ children }: { children: React.ReactNode
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [enabled])
 
   const addAlert = useCallback(async (alertData: WaitlistItemInput) => {
+    if (!enabled) return { success: false as const, error: "Inventory alerts are disabled in this private preview." }
     if (
       alerts.some((alert) => {
         if (alert.productId !== alertData.productId) return false
@@ -81,7 +83,7 @@ export function InventoryAlertProvider({ children }: { children: React.ReactNode
     }
 
     return result
-  }, [alerts])
+  }, [enabled, alerts])
 
   const removeAlert = useCallback(async (id: string) => {
     const existingAlert = alerts.find(

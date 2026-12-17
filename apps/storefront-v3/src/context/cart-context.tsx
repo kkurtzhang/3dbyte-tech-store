@@ -14,6 +14,7 @@ import {
   updateBundleInCart,
   type BundleCartSelection,
 } from "@/lib/medusa/cart"
+import { reviewCartAction } from "@/app/actions/review-cart"
 import { createShoppingCartAction } from "@/app/actions/cart"
 import { addFilamentMixAction } from "@/app/actions/filament-mix"
 import { getPricingContextAction } from "@/app/actions/regions"
@@ -45,7 +46,7 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined)
 
-export function CartProvider({ children }: { children: ReactNode }) {
+export function CartProvider({ children, reviewMode = false }: { children: ReactNode; reviewMode?: boolean }) {
   const [cart, setCart] = useState<MedusaCart | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -57,17 +58,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const setCartId = (cartId: string): void => {
     if (typeof window === "undefined") return
     localStorage.setItem(CART_STORAGE_KEY, cartId)
-    document.cookie = `${CART_COOKIE}=${encodeURIComponent(cartId)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`
+    if (!reviewMode) document.cookie = `${CART_COOKIE}=${encodeURIComponent(cartId)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`
   }
 
   const clearCartId = (): void => {
     if (typeof window === "undefined") return
     localStorage.removeItem(CART_STORAGE_KEY)
-    document.cookie = `${CART_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`
+    if (!reviewMode) document.cookie = `${CART_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`
   }
 
   const refreshCart = async () => {
     try {
+      if (reviewMode) {
+        const reviewed = await reviewCartAction({ op: "read" })
+        setCart(reviewed)
+        if (reviewed) setCartId(reviewed.id)
+        return
+      }
       const cartId = getCartId()
       if (!cartId) {
         setCart(null)
@@ -93,12 +100,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const cartId = getCartId()
     if (cartId) {
-      document.cookie = `${CART_COOKIE}=${encodeURIComponent(cartId)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`
+      if (!reviewMode) document.cookie = `${CART_COOKIE}=${encodeURIComponent(cartId)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`
     }
     refreshCart()
   }, [])
 
   const ensureCart = async (): Promise<string> => {
+    if (reviewMode) {
+      const reviewed = await reviewCartAction({ op: "ensure" })
+      if (!reviewed) throw new Error("Could not open preview cart")
+      setCartId(reviewed.id)
+      setCart(reviewed)
+      return reviewed.id
+    }
     let cartId = getCartId()
 
     if (!cartId) {
@@ -127,7 +141,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setIsLoading(true)
     try {
       const cartId = await ensureCart()
-      const updatedCart = await addToCart({ cartId, variantId, quantity })
+      const updatedCart = reviewMode
+        ? await reviewCartAction({ op: "add", variantId, quantity })
+        : await addToCart({ cartId, variantId, quantity })
       setCart(updatedCart)
     } catch (error) {
       console.error("Failed to add item", error)
@@ -159,7 +175,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       pendingMix.current = null
       try { sessionStorage.removeItem(key) } catch { /* storage unavailable */ }
       try {
-        setCart(await getCart(cartId))
+        setCart(reviewMode ? await reviewCartAction({ op: "read" }) : await getCart(cartId))
       } catch {
         // The add already succeeded; a failed refresh must not invite a duplicate add.
         void refreshCart()
@@ -177,7 +193,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setIsLoading(true)
     try {
       const cartId = await ensureCart()
-      const updatedCart = await addBundleToCart({
+      const updatedCart = reviewMode
+        ? await reviewCartAction({ op: "addBundle", bundleId, quantity, items })
+        : await addBundleToCart({
         cartId,
         bundleId,
         quantity,
@@ -200,7 +218,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         throw new Error("No cart found")
       }
 
-      const updatedCart = await updateLineItem({ cartId, lineItemId, quantity })
+      const updatedCart = reviewMode ? await reviewCartAction({ op: "update", lineItemId, quantity }) : await updateLineItem({ cartId, lineItemId, quantity })
       setCart(updatedCart)
     } catch (error) {
       console.error("Failed to update item", error)
@@ -218,7 +236,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         throw new Error("No cart found")
       }
 
-      const updatedCart = await deleteLineItem({ cartId, lineItemId })
+      const updatedCart = reviewMode ? await reviewCartAction({ op: "remove", lineItemId }) : await deleteLineItem({ cartId, lineItemId })
       setCart(updatedCart)
     } catch (error) {
       console.error("Failed to remove item", error)
@@ -236,7 +254,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         throw new Error("No cart found")
       }
 
-      const updatedCart = await removeBundleFromCart({
+      const updatedCart = reviewMode
+        ? await reviewCartAction({ op: "removeBundle", bundleId })
+        : await removeBundleFromCart({
         cartId,
         bundleId,
       })
@@ -257,7 +277,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         throw new Error("No cart found")
       }
 
-      const updatedCart = await updateBundleInCart({
+      const updatedCart = reviewMode
+        ? await reviewCartAction({ op: "updateBundle", bundleId, quantity })
+        : await updateBundleInCart({
         cartId,
         bundleId,
         quantity,
@@ -279,7 +301,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         throw new Error("No cart found")
       }
 
-      const updatedCart = await addPromotionCode({ cartId, promoCode })
+      const updatedCart = reviewMode ? await reviewCartAction({ op: "addPromotion", promoCode }) : await addPromotionCode({ cartId, promoCode })
       setCart(updatedCart)
     } catch (error) {
       console.error("Failed to apply promotion", error)
@@ -297,7 +319,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         throw new Error("No cart found")
       }
 
-      const updatedCart = await removePromotionCode({ cartId, promoCode })
+      const updatedCart = reviewMode ? await reviewCartAction({ op: "removePromotion", promoCode }) : await removePromotionCode({ cartId, promoCode })
       setCart(updatedCart)
     } catch (error) {
       console.error("Failed to remove promotion", error)

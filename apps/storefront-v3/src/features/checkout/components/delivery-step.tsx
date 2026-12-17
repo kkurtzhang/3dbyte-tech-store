@@ -24,6 +24,7 @@ interface DeliveryOption {
 }
 
 interface DeliveryStepProps {
+  submitLabel?: string
   onBack: () => void
   onComplete: (
     methodId: string,
@@ -138,6 +139,7 @@ function mapLiveRatesToCalculatedOptions(
 }
 
 export function DeliveryStep({
+  submitLabel = "Continue to Payment",
   onBack,
   onComplete,
   onSelectedEstimateChange,
@@ -330,7 +332,7 @@ export function DeliveryStep({
           size="lg"
           disabled={isSubmitting || isLoading || !selectedId}
         >
-          {isSubmitting ? "Saving..." : "Continue to Payment"}
+          {isSubmitting ? "Saving..." : submitLabel}
         </Button>
       </div>
     </form>

@@ -1,3 +1,4 @@
+import { isCommerceReviewIngress } from "@/lib/commerce-preview/review-ingress";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { isPreviewBrowseIngress } from "@/lib/commerce-preview/browse-ingress";
@@ -36,6 +37,7 @@ export default function RootLayout({
 }: Readonly<{
   children: ReactNode;
 }>) {
+  const reviewMode = isCommerceReviewIngress(process.env);
   const browseOnly = isPreviewBrowseIngress(process.env);
   const blogEnabled = isBlogEnabled();
 
@@ -67,10 +69,10 @@ export default function RootLayout({
                 {children}
               </>
             ) : (
-            <CartProvider>
+            <CartProvider reviewMode={reviewMode}>
               <SavedItemsProvider>
-                <WishlistProvider>
-                  <InventoryAlertProvider>
+                <WishlistProvider enabled={!reviewMode}>
+                  <InventoryAlertProvider enabled={!reviewMode}>
                     <div className="relative flex min-h-screen flex-col">
                       <Suspense fallback={null}>
                         <AnnouncementBarSlot />

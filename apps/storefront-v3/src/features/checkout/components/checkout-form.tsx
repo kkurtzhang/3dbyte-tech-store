@@ -23,12 +23,13 @@ import { useCheckoutSummaryEstimate } from "./checkout-summary-estimate-context"
 
 interface CheckoutFormProps {
   cart: MedusaCart
+  paymentEnabled?: boolean
 }
 
 // Checkout flow: shipping → delivery → payment → confirmation
 type CheckoutFlowStep = "shipping" | "delivery" | "payment"
 
-export function CheckoutForm({ cart }: CheckoutFormProps) {
+export function CheckoutForm({ cart, paymentEnabled = true }: CheckoutFormProps) {
   const router = useRouter()
   const { toast } = useToast()
   const { cart: liveCart, clearCart, refreshCart } = useCart()
@@ -103,6 +104,11 @@ export function CheckoutForm({ cart }: CheckoutFormProps) {
       const result = await setShippingMethodAction(methodId, data)
       if (result.success) {
         await refreshCart()
+
+        if (!paymentEnabled) {
+          setCompletedSteps((prev) => prev.includes("delivery") ? prev : [...prev, "delivery"])
+          return
+        }
 
         // Initialize payment session
         const sessionResult = await initPaymentSessionAction()
@@ -200,6 +206,11 @@ export function CheckoutForm({ cart }: CheckoutFormProps) {
 
   return (
     <div className="space-y-8">
+      {!paymentEnabled && (
+        <p role="status" className="rounded-md border border-primary/30 bg-card p-4 text-sm">
+          Private checkout review. Use sample details only. Payments and order placement are disabled.
+        </p>
+      )}
       {/* Checkout Progress Stepper */}
       <CheckoutStepper
         currentStep={getCurrentStepId()}
@@ -220,6 +231,7 @@ export function CheckoutForm({ cart }: CheckoutFormProps) {
           <DeliveryStep
             onBack={goBack}
             onComplete={handleDeliveryComplete}
+            submitLabel={paymentEnabled ? undefined : "Confirm preview delivery"}
             onSelectedEstimateChange={
               checkoutSummaryEstimate?.setEstimatedShippingTotal
             }

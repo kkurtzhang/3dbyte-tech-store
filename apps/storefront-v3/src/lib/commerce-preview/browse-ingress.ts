@@ -1,3 +1,5 @@
+import { isCommerceReviewIngress } from "./review-ingress"
+
 // Used only by the preview's two explicit App Router handlers. No general proxy.
 const SITE = "https://commerce-preview.3dbytetech.com.au"
 const UNPRICED_PRODUCT_FIELDS = "id,handle,title,thumbnail,*variants,*bundle"
@@ -63,7 +65,7 @@ async function requestUpstream(url: URL, init: RequestInit, send: Transport) {
 
 // Keep this projection in step with the browser autocomplete component.
 export async function previewProducts(request: Request, env: Env, send: Transport = fetch) {
-  if (!isPreviewBrowseIngress(env)) return jsonError(404, "Not found")
+  if (!isPreviewBrowseIngress(env) && !isCommerceReviewIngress(env)) return jsonError(404, "Not found")
   if (request.method !== "GET") return jsonError(405, "Method not allowed")
   const incoming = new URL(request.url).searchParams
   let valid = true
@@ -134,7 +136,7 @@ function validFilter(value: unknown): boolean {
 
 // This route accepts only ordinary POST searches against the one public fixture index.
 export async function previewSearch(request: Request, env: Env, send: Transport = fetch) {
-  if (!isPreviewBrowseIngress(env)) return jsonError(404, "Not found")
+  if (!isPreviewBrowseIngress(env) && !isCommerceReviewIngress(env)) return jsonError(404, "Not found")
   if (request.method !== "POST") return jsonError(405, "Method not allowed")
   if (request.headers.get("origin") !== SITE) return jsonError(403, "Preview origin is required")
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {

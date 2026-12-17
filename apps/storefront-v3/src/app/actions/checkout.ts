@@ -1,5 +1,7 @@
 "use server"
 
+import { getScopedCartId } from "@/lib/commerce-preview/review-cart-cookie"
+
 import { cookies } from "next/headers"
 import { paymentProof } from "@/features/checkout/stripe-return-proof"
 import {
@@ -167,7 +169,7 @@ async function resolveShippingOptionAmount(
 
 export async function getShippingOptionsAction() {
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return { success: false, error: "No cart found", options: [] }
 
@@ -220,7 +222,7 @@ export async function getShippingOptionsAction() {
 
 export async function initPaymentSessionAction() {
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return { success: false, error: "No cart found" }
 
@@ -254,7 +256,7 @@ export async function initPaymentSessionAction() {
 
 export async function setAddressesAction(data: unknown) {
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return { success: false, error: "No cart found" }
 
@@ -326,7 +328,7 @@ export async function setShippingMethodAction(
   data?: unknown
 ) {
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return { success: false, error: "No cart found" }
   if (!optionId?.trim()) return { success: false, error: "Invalid shipping option" }
@@ -356,7 +358,7 @@ export async function setShippingMethodAction(
 
 export async function completeCartAction() {
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return { success: false, error: "No cart found" }
 
@@ -390,7 +392,7 @@ export async function getLiveShippingRatesAction(): Promise<{
   error?: string
 }> {
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return { success: false, rates: [], error: "No cart found" }
 
