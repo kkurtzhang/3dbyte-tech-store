@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { getMedusaStripeOptions } from "../../../apps/backend/src/lib/medusa-runtime-config.ts"
-import { isCommerceStripeSandboxReady } from "../../../apps/storefront-v3/src/lib/commerce-preview/review-ingress.ts"
+import { isCheckoutPaymentEnabled, isCommerceStripeSandboxReady } from "../../../apps/storefront-v3/src/lib/commerce-preview/review-ingress.ts"
 import { allowsCommerceRequest } from "../../../apps/storefront-v3/src/lib/commerce-preview/review-action-policy.mjs"
 
 const origin = "https://commerce-preview.3dbytetech.com.au"
@@ -32,6 +32,23 @@ test("the preview sandbox needs opt-in, review scope and matching build/runtime 
   ]) assert.equal(isCommerceStripeSandboxReady({ ...browser, ...changes }, key), false)
   for (const badBuild of [undefined, "", "pk_test_short", "pk_live_" + "x".repeat(30), "pk_test_" + "m".repeat(30)]) {
     assert.equal(isCommerceStripeSandboxReady(browser, badBuild), false)
+  }
+})
+
+test("only an explicitly ready Sandbox enables payments on a private preview page", () => {
+  assert.equal(isCheckoutPaymentEnabled(browser, key), true)
+  assert.equal(isCheckoutPaymentEnabled(browser, undefined), false)
+  assert.equal(isCheckoutPaymentEnabled(browser, "pk_live_" + "x".repeat(30)), false)
+  assert.equal(isCheckoutPaymentEnabled(browser, key + "mismatch"), false)
+  for (const changes of [
+    { [flag]: "false" },
+    { COMMERCE_PREVIEW_REVIEW_INGRESS: "false" },
+    { COMMERCE_PREVIEW_BROWSE_INGRESS: "true" },
+    { STRIPE_SECRET_KEY: server },
+    { NEXT_PUBLIC_STRIPE_KEY: undefined },
+  ]) assert.equal(isCheckoutPaymentEnabled({ ...browser, ...changes }, key), false)
+  for (const APP_ENV of ["staging", "production", "development", undefined]) {
+    assert.equal(isCheckoutPaymentEnabled({ APP_ENV }, undefined), true)
   }
 })
 

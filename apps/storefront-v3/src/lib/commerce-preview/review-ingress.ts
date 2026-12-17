@@ -24,6 +24,12 @@ export function isCommerceStripeSandboxReady(env: Env, buildPublicKey: string | 
     env.NEXT_PUBLIC_STRIPE_KEY === buildPublicKey
 }
 
+// Do not expose payment UI on any private preview unless the same guard as
+// the request ingress is ready. Non-preview checkout keeps its normal behavior.
+export function isCheckoutPaymentEnabled(env: Env, buildPublicKey: string | undefined) {
+  return env.APP_ENV !== "commerce-preview" || isCommerceStripeSandboxReady(env, buildPublicKey)
+}
+
 // The exact production build's manifest is always local to the app container.
 // Read once, and retain only the vetted action IDs/scopes, not the source manifest.
 function loadReviewActions() {
