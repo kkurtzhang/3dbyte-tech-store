@@ -71,6 +71,7 @@ describe("store complete-preorder route", () => {
     expect(mockRun).toHaveBeenCalledWith({
       input: {
         cart_id: "cart_1",
+        lock_owner_id: expect.any(String),
       },
     });
     expect(res.json).toHaveBeenCalledWith({
@@ -78,6 +79,12 @@ describe("store complete-preorder route", () => {
       order: { id: "order_1" },
     });
     expect(mockUpdateProductsRun).not.toHaveBeenCalled();
+
+    // Every retry for the same cart gets its own operation ID.
+    await POST(req as never, res as never);
+    expect(mockRun.mock.calls[1][0].input.lock_owner_id).not.toEqual(
+      mockRun.mock.calls[0][0].input.lock_owner_id,
+    );
   });
 
   it("repairs missing product shipping profiles before completing the cart", async () => {
@@ -162,6 +169,7 @@ describe("store complete-preorder route", () => {
     expect(mockRun).toHaveBeenCalledWith({
       input: {
         cart_id: "cart_1",
+        lock_owner_id: expect.any(String),
       },
     });
   });

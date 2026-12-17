@@ -146,5 +146,5 @@ export async function loader({ params }: LoaderFunctionArgs) {
 
 export const handle = {
   breadcrumb: ({ data }: UIMatch<AdminBrandResponse>) =>
-    data.brand.name || "Brand",
+    data?.brand.name || "Brand",
 };

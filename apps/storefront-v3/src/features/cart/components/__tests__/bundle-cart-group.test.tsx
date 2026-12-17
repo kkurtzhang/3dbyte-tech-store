@@ -72,4 +72,20 @@ describe("BundleCartGroup", () => {
 
     expect(updateBundle).toHaveBeenCalledWith("bundle_1", 3)
   })
+
+  it("keeps the previous quantity and shows feedback when the change is rejected", async () => {
+    const user = userEvent.setup()
+    updateBundle.mockRejectedValueOnce(new Error("Insufficient inventory"))
+    render(<BundleCartGroup group={group as never} currencyCode="aud" />)
+
+    const increase = screen.getByRole("button", { name: /increase starter bundle quantity/i })
+    await user.click(increase)
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try a smaller quantity")
+    expect(screen.getByText("2", { exact: true })).toBeInTheDocument()
+    expect(increase).toBeEnabled()
+
+    await user.click(increase)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
 })

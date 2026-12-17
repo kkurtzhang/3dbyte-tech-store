@@ -1,16 +1,20 @@
-import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { randomUUID } from "node:crypto";
+import { proofDigest } from "../../../../../lib/cart-ownership/authority";
+import { MedusaRequest, MedusaResponse, MedusaStoreRequest } from "@medusajs/framework/http";
 import { Modules } from "@medusajs/framework/utils";
+import { handoffShoppingCartWorkflow } from "../../../../../workflows/handoff-shopping-cart";
 
 type CustomerRecord = {
   email?: string | null;
   id: string;
+  has_account: boolean;
 };
 
 const getCustomerId = (req: MedusaRequest): string | undefined =>
   (req as { auth_context?: { actor_id?: string } }).auth_context?.actor_id;
 
 export async function POST(
-  req: MedusaRequest,
+  req: MedusaStoreRequest,
   res: MedusaResponse,
 ): Promise<void> {
   const customerId = getCustomerId(req);
@@ -31,23 +35,19 @@ export async function POST(
   }>(Modules.CUSTOMER);
   const customer = await customerModule.retrieveCustomer(customerId);
 
-  if (!customer?.email) {
+  if (!customer?.email || !customer.has_account || customer.id !== customerId) {
     res.status(400).json({ message: "Customer email is required" });
     return;
   }
 
-  const cartModule = req.scope.resolve<{
-    updateCarts: (input: {
-      customer_id: string;
-      email: string;
-      id: string;
-    }) => Promise<unknown>;
-  }>(Modules.CART);
-  const cart = await cartModule.updateCarts({
-    id: cartId,
-    customer_id: customer.id,
-    email: customer.email,
+  // Keep validation and the standard customer transfer under the same cart lock.
+  await handoffShoppingCartWorkflow(req.scope).run({
+    input: {
+      id: cartId, actor: customer.id, lockOwner: randomUUID(),
+      channels: req.publishable_key_context?.sales_channel_ids ?? [],
+      digest: proofDigest(req.headers["x-shopping-proof"]),
+    },
   });
-
+  const cart = await req.scope.resolve(Modules.CART).retrieveCart(cartId);
   res.json({ cart });
 }

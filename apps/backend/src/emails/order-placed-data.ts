@@ -335,10 +335,10 @@ const getPositiveNumber = (value: unknown): number | null => {
 const getBundleMetadata = (item: OrderPlacedEmailItem) => {
   const metadata = item.metadata;
   const bundleId =
-    typeof metadata?.bundle_id === "string"
-      ? metadata.bundle_id
-      : typeof metadata?.bundle_key === "string"
-        ? metadata.bundle_key
+    typeof metadata?.bundle_key === "string" && metadata.bundle_key
+      ? metadata.bundle_key
+      : typeof metadata?.bundle_id === "string" && metadata.bundle_id
+        ? metadata.bundle_id
         : null;
 
   if (!bundleId) {

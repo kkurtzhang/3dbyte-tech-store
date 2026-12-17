@@ -63,7 +63,7 @@ describe("checkout actions", () => {
         payment_sessions: [
           {
             provider_id: "pp_stripe_stripe",
-            data: { client_secret: "pi_secret" }
+            data: { id: "pi_assigned", client_secret: "pi_assigned_secret_mock" }
           }
         ]
       }
@@ -95,7 +95,7 @@ describe("checkout actions", () => {
         payment_sessions: [
           expect.objectContaining({
             provider_id: "pp_stripe_stripe",
-            data: { client_secret: "pi_secret" },
+            data: { id: "pi_assigned", client_secret: "pi_assigned_secret_mock" },
           }),
         ],
       },
