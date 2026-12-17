@@ -198,8 +198,8 @@ export function SearchInput({ browseOnly = false }: { browseOnly?: boolean }) {
     setValue("")
     setQuery("")
     setSuggestions([])
-    setShowDropdown(false)
     document.getElementById("search-input")?.focus()
+    setShowDropdown(false)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -244,7 +244,7 @@ export function SearchInput({ browseOnly = false }: { browseOnly?: boolean }) {
       </div>
 
       {/* Autocomplete Dropdown */}
-      {showDropdown && (
+      {showDropdown && value.trim() && (
         <div
           id="search-suggestions"
           className="absolute top-full left-0 right-0 z-50 mt-1 rounded-lg border bg-background shadow-lg max-h-96 overflow-hidden"

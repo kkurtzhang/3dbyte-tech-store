@@ -99,6 +99,22 @@ describe("SearchInput", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
   })
 
+  it("restores focus after clearing visible suggestions without reopening the listbox", async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ products: [fixture] }) })
+    render(<SearchInput browseOnly />)
+    const input = screen.getByRole("textbox", { name: "Search products" })
+    fireEvent.change(input, { target: { value: "Preview" } })
+    await screen.findByRole("option", { name: "Preview Filament" })
+
+    const clear = screen.getByRole("button", { name: "Clear search" })
+    act(() => clear.focus())
+    fireEvent.click(clear)
+
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue("")
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
+  })
+
   it("retains the normal SDK path outside the browse preview", async () => {
     mockProductList.mockResolvedValue({ products: [fixture] })
     render(<SearchInput />)
