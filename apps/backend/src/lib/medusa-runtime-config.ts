@@ -95,6 +95,20 @@ export function getMedusaStripeOptions(env: RuntimeEnv = process.env) {
   return { apiKey, webhookSecret };
 }
 
+/** Durable event processing is available only in the isolated signed-hook candidate. */
+export function getPreviewStripeEventBusOptions(env: RuntimeEnv = process.env) {
+  if (env.COMMERCE_PREVIEW_STRIPE_PROCESS_WEBHOOKS !== "true") return undefined;
+  if (
+    env.COMMERCE_PREVIEW_STRIPE_SANDBOX !== "true" ||
+    env.MEDUSA_WORKER_MODE !== "shared" ||
+    env.REDIS_URL !== "redis://redis:6379/0"
+  ) {
+    throw new Error("Sandbox webhook processing requires the private shared Medusa and Redis");
+  }
+  getMedusaStripeOptions(env); // Enforce complete test-only credentials and isolated runtime.
+  return { redisUrl: env.REDIS_URL, queueName: "commerce-preview-stripe-events" };
+}
+
 function isProductionLike(env: RuntimeEnv) {
   const appEnv = env.APP_ENV?.toLowerCase();
   // An isolated preview is a production build, not a development runtime.

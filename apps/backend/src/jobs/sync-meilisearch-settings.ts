@@ -23,6 +23,8 @@ import { syncIndexSettingsFn } from "../workflows/meilisearch/products/steps/syn
 export default async function syncMeilisearchSettingsJob(
   container: MedusaContainer,
 ) {
+  if (process.env.APP_ENV === "commerce-preview" &&
+      process.env.COMMERCE_PREVIEW_STRIPE_PROCESS_WEBHOOKS === "true") return;
   const logger: Logger = container.resolve("logger");
 
   try {

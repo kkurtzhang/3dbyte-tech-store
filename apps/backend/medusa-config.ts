@@ -11,6 +11,7 @@ import {
   buildMedusaHttpConfig,
   isCommercePreview,
   getMedusaStripeOptions,
+  getPreviewStripeEventBusOptions,
 } from "./src/lib/medusa-runtime-config";
 import { getAdminFeedNotificationProvider } from "./src/modules/admin-feed-notification/config";
 import { getMaildevNotificationProvider } from "./src/modules/maildev-notification/config";
@@ -56,6 +57,7 @@ const authProviders = [
 
 const medusaHttpConfig = buildMedusaHttpConfig();
 const stripe = getMedusaStripeOptions();
+const sandboxEventBus = getPreviewStripeEventBusOptions();
 
 module.exports = defineConfig({
   projectConfig: {
@@ -71,6 +73,10 @@ module.exports = defineConfig({
     backendUrl: process.env.MEDUSA_BACKEND_URL,
   },
   modules: [
+    ...(sandboxEventBus ? [{
+      resolve: "@medusajs/medusa/event-bus-redis",
+      options: sandboxEventBus,
+    }] : []),
     {
       resolve: "@medusajs/medusa/locking",
       options: { providers: [{ resolve: "@medusajs/medusa/locking-postgres", id: "locking-postgres", is_default: true }] },

@@ -1,0 +1,16 @@
+{
+  "services": {
+    "medusa": {
+      "environment": {
+        "MEDUSA_WORKER_MODE": "shared",
+        "COMMERCE_PREVIEW_STRIPE_PROCESS_WEBHOOKS": "true"
+      }
+    },
+    "redis": {
+      "command": [
+        "redis-server", "--appendonly", "yes", "--appendfsync", "always",
+        "--maxmemory", "192mb", "--maxmemory-policy", "noeviction"
+      ]
+    }
+  }
+}

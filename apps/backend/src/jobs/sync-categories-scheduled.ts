@@ -16,6 +16,8 @@ import { syncCategoriesWorkflow } from "../workflows/meilisearch/categories/sync
  * - Cleaning up any inactive entries
  */
 export default async function syncCategoriesScheduledJob(container: MedusaContainer) {
+  if (process.env.APP_ENV === "commerce-preview" &&
+      process.env.COMMERCE_PREVIEW_STRIPE_PROCESS_WEBHOOKS === "true") return;
   const logger = container.resolve("logger");
 
   try {

@@ -32,3 +32,30 @@ of browser return. Retain provider-off review on any incomplete gate.
 
 No staging, public store, live DNS, payment account configuration, real charge,
 carrier account, or credentials are changed by this candidate.
+
+## Complete isolated hosted acceptance candidate
+
+Use `docker-compose.commerce-preview-transactional.yml` only when ready to
+test the real Stripe Sandbox on a dedicated preview project. It combines the
+test-key policy, fixed TLS egress relay, authenticated ingress and a shared
+Medusa server with a dedicated Redis event queue. The latter prevents a
+gateway response from merely acknowledging an event that no worker handles.
+The preview Redis uses a persistent AOF and rejects writes rather than
+silently evicting queued events. This is not a migration of staging or
+production's queues. The previous provider-off build is the rollback.
+
+Render base sandbox, sandbox-plus-egress, and the transactional candidate
+with `--profile preview-stripe-ingress` privately. Run the existing sandbox
+preflight on the base first, then use `verify_transactional.py` with the two
+intermediate models and the observed gateway inventory; feed the final model
+on stdin without printing or saving it. Both ingress and Medusa must use
+the same operator-provided sandbox endpoint signing value. Do not copy
+secrets into GitHub, the chat, build args or deployment logs.
+
+Keep the storefront behind named Cloudflare Access. The only public hook
+mapping is the exact signed path on the separate hooks hostname. Confirm an
+unsigned or altered request is rejected by the gateway before reaching
+Medusa. In the actual sandbox, verify an accepted event gets processed, a
+replayed event creates no duplicate order, and a provider event can finish
+checkout even if the browser never returns. A 2xx callback or a healthy
+container is not sufficient.
