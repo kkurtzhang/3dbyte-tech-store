@@ -59,3 +59,5 @@ Medusa. In the actual sandbox, verify an accepted event gets processed, a
 replayed event creates no duplicate order, and a provider event can finish
 checkout even if the browser never returns. A 2xx callback or a healthy
 container is not sufficient.
+
+Offline renderer regression: run `python3 -B deploy/commerce-preview/staged/test_transactional_compose.py` with Docker Compose available. It passes fabricated values to `config --format json`, checks all seven models in memory and never starts Docker services.

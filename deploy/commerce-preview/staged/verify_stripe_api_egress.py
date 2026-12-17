@@ -29,6 +29,7 @@ def check_egress_delta(sandbox, candidate, repo):
     apps = restored["services"]["medusa"]["networks"]
     require(not apps.pop(APP_NET), "Medusa may only join the internal relay network")
     relay = restored["services"].pop(SERVICE)
+    require(relay.pop("entrypoint", None) is None, "default image entrypoint only")
     require(set(relay) <= {"image","platform","user","init","read_only","cap_drop","cap_add",
                           "security_opt","pids_limit","mem_limit","restart","command",
                           "environment","networks","volumes","labels"}, "egress service has unexpected options")

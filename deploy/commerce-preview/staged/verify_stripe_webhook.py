@@ -34,6 +34,7 @@ def check_webhook_delta(base, proposed, review):
     out = copy.deepcopy(proposed)
     require(SERVICE not in base["services"], "use a baseline with the webhook overlay absent")
     gateway = out["services"].pop(SERVICE)
+    require(gateway.pop("entrypoint", None) is None, "default image entrypoint only")
     added_secrets = out["secrets"]
     require(SECRET not in base.get("secrets", {}), "use a baseline without the webhook signing file")
     signing = added_secrets.pop(SECRET)
