@@ -1,6 +1,7 @@
 "use server"
 
 import { cookies } from "next/headers"
+import { getScopedCartId } from "@/lib/commerce-preview/review-cart-cookie"
 import {
   matchesPayment,
   RETURN_COOKIE,
@@ -11,7 +12,7 @@ import { completeCartAction } from "./checkout"
 
 async function currentSession(intent: string) {
   const jar = await cookies()
-  const cartId = jar.get("_medusa_cart_id")?.value
+  const cartId = getScopedCartId(jar)
   if (!cartId || !matchesPayment(cartId, intent, jar.get(RETURN_COOKIE)?.value))
     return null
 

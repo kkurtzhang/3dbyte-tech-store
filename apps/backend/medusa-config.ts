@@ -10,7 +10,7 @@ import { generateOrderCustomDisplayId } from "./src/lib/order-display-id";
 import {
   buildMedusaHttpConfig,
   isCommercePreview,
-  isCommercePreviewHealthOnly,
+  getMedusaStripeOptions,
 } from "./src/lib/medusa-runtime-config";
 import { getAdminFeedNotificationProvider } from "./src/modules/admin-feed-notification/config";
 import { getMaildevNotificationProvider } from "./src/modules/maildev-notification/config";
@@ -55,7 +55,7 @@ const authProviders = [
 ];
 
 const medusaHttpConfig = buildMedusaHttpConfig();
-const healthOnly = isCommercePreviewHealthOnly();
+const stripe = getMedusaStripeOptions();
 
 module.exports = defineConfig({
   projectConfig: {
@@ -225,16 +225,13 @@ module.exports = defineConfig({
     {
       resolve: "@medusajs/payment",
       options: {
-        providers: healthOnly ? [] : [
+        providers: stripe ? [
           {
             resolve: "@medusajs/payment-stripe",
             id: "stripe",
-            options: {
-              apiKey: process.env.STRIPE_SECRET_KEY,
-              webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
-            },
+            options: stripe,
           },
-        ],
+        ] : [],
       },
     },
     // {

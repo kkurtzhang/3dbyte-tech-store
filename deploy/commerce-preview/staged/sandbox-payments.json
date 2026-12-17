@@ -1,0 +1,24 @@
+{
+  "services": {
+    "storefront": {
+      "environment": {
+        "COMMERCE_PREVIEW_STRIPE_SANDBOX": "true",
+        "NEXT_PUBLIC_STRIPE_KEY": "${PREVIEW_STRIPE_SANDBOX_PUBLISHABLE_KEY:?Set a verified Stripe Sandbox publishable key}"
+      },
+      "build": {
+        "args": {
+          "NEXT_PUBLIC_STRIPE_KEY": "${PREVIEW_STRIPE_SANDBOX_PUBLISHABLE_KEY:?Set a verified Stripe Sandbox publishable key}"
+        }
+      }
+    },
+    "medusa": {
+      "environment": {
+        "COMMERCE_PREVIEW_STRIPE_SANDBOX": "true",
+        "COMMERCE_PREVIEW_HEALTH_ONLY": "false",
+        "NEXT_PUBLIC_STRIPE_KEY": "${PREVIEW_STRIPE_SANDBOX_PUBLISHABLE_KEY:?Set a verified Stripe Sandbox publishable key}",
+        "STRIPE_SECRET_KEY": "${PREVIEW_STRIPE_SANDBOX_SERVER_KEY:?Set a verified Stripe Sandbox server key}",
+        "STRIPE_WEBHOOK_SECRET": "${PREVIEW_STRIPE_SANDBOX_WEBHOOK_SECRET:?Set the verified Stripe Sandbox endpoint signing secret}"
+      }
+    }
+  }
+}

@@ -66,6 +66,35 @@ export function isCommercePreviewHealthOnly(env: RuntimeEnv = process.env) {
   return true;
 }
 
+const PREVIEW_ORIGIN = "https://commerce-preview.3dbytetech.com.au";
+
+/** Sandbox opt-in only. Non-preview Stripe configuration is unchanged. */
+export function getMedusaStripeOptions(env: RuntimeEnv = process.env) {
+  const healthOnly = isCommercePreviewHealthOnly(env);
+  const requested = env.COMMERCE_PREVIEW_STRIPE_SANDBOX === "true";
+  const apiKey = env.STRIPE_SECRET_KEY;
+  const webhookSecret = env.STRIPE_WEBHOOK_SECRET;
+  if (!requested) {
+    return healthOnly || isCommercePreview(env) ? undefined : { apiKey, webhookSecret };
+  }
+  if (
+    env.APP_ENV !== "commerce-preview" ||
+    env.NODE_ENV !== "production" ||
+    env.COMMERCE_PREVIEW_HEALTH_ONLY !== "false" ||
+    env.STORE_CORS !== PREVIEW_ORIGIN ||
+    env.STOREFRONT_URL !== PREVIEW_ORIGIN ||
+    env.ORDER_EMAILS_ENABLED !== "false" ||
+    !/^[sr]k_test_[A-Za-z0-9_]{16,256}$/.test(apiKey ?? "") ||
+    !/^whsec_[A-Za-z0-9_]{16,256}$/.test(webhookSecret ?? "") ||
+    !/^pk_test_[A-Za-z0-9_]{16,256}$/.test(env.NEXT_PUBLIC_STRIPE_KEY ?? "")
+  ) {
+    // Prefixes gate mode. Pairing with the isolated Stripe sandbox still
+    // requires a separately verified operator preflight.
+    throw new Error("Stripe sandbox requires isolated preview and complete test credentials");
+  }
+  return { apiKey, webhookSecret };
+}
+
 function isProductionLike(env: RuntimeEnv) {
   const appEnv = env.APP_ENV?.toLowerCase();
   // An isolated preview is a production build, not a development runtime.

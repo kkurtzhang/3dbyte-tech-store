@@ -1,0 +1,9 @@
+# Isolated sandbox candidate; does not configure Stripe egress or webhook exposure.
+name: "${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME to the dedicated Coolify app UUID}"
+include:
+  - path:
+      - ./docker-compose.commerce-preview-phase1.yml
+      - ./deploy/commerce-preview/staged/storefront.json
+      - ./deploy/commerce-preview/staged/browse-ingress.json
+      - ./deploy/commerce-preview/staged/review-ingress.json
+      - ./deploy/commerce-preview/staged/sandbox-payments.json

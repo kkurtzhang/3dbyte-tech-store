@@ -12,6 +12,18 @@ export function isCommerceReviewIngress(env: Env) {
     env.COMMERCE_PREVIEW_BROWSE_INGRESS !== "true"
 }
 
+const PREVIEW_ORIGIN = "https://commerce-preview.3dbytetech.com.au"
+
+export function isCommerceStripeSandboxReady(env: Env, buildPublicKey: string | undefined) {
+  return isCommerceReviewIngress(env) &&
+    env.COMMERCE_PREVIEW_STRIPE_SANDBOX === "true" &&
+    env.NEXT_PUBLIC_SITE_URL === PREVIEW_ORIGIN &&
+    env.MEDUSA_SERVER_BACKEND_URL === "http://medusa:9000" &&
+    !env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET &&
+    /^pk_test_[A-Za-z0-9_]{16,256}$/.test(buildPublicKey ?? "") &&
+    env.NEXT_PUBLIC_STRIPE_KEY === buildPublicKey
+}
+
 // The exact production build's manifest is always local to the app container.
 // Read once, and retain only the vetted action IDs/scopes, not the source manifest.
 function loadReviewActions() {
@@ -22,6 +34,11 @@ function loadReviewActions() {
 
 export function reviewRequestAllowed(request: NextRequest) {
   try {
+    // Compare the static Next build key with the actual process environment.
+    const env = process.env
+    const sandboxReady = isCommerceStripeSandboxReady(env, process.env.NEXT_PUBLIC_STRIPE_KEY)
+    if (request.nextUrl.pathname === "/api/health" &&
+        env.COMMERCE_PREVIEW_STRIPE_SANDBOX === "true" && !sandboxReady) return false
     return allowsCommerceRequest({
       path: request.nextUrl.pathname,
       method: request.method,
@@ -30,8 +47,7 @@ export function reviewRequestAllowed(request: NextRequest) {
       fetchSite: request.headers.get("sec-fetch-site"),
       image: request.nextUrl.searchParams.get("url"),
       actionMap: loadReviewActions(),
-      // This cart-only overlay does not configure or activate payments.
-      sandboxReady: false,
+      sandboxReady,
     })
   } catch {
     // Don't expose manifest names, contents, or path from a misbuilt image.
