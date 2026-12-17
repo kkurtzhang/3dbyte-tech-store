@@ -33,9 +33,13 @@ def verify_transactional(sandbox, egress, live_model, receipt, repo):
         worker.pop("secrets")
     check_webhook_delta(worker, live_model, receipt)
     medusa = worker["services"]["medusa"]
-    require("command" not in egress["services"]["medusa"]
+    baseline_medusa = egress["services"]["medusa"]
+    require(baseline_medusa.get("command") is None
             and medusa.pop("command", None) == MEDUSA_TRANSACTION_START,
             "only the migration subprocess disables sandbox webhook processing")
+    # Compose may render use of the image's CMD as an explicit null.
+    if "command" in baseline_medusa:
+        medusa["command"] = None
     environment = medusa["environment"]
     require(environment.pop("COMMERCE_PREVIEW_STRIPE_PROCESS_WEBHOOKS", None) == "true"
             and environment.get("MEDUSA_WORKER_MODE") == "shared"
