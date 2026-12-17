@@ -8,6 +8,7 @@ from verify_browse import check_browse
 from verify_review import check_review_delta
 from verify_sandbox import check_sandbox_delta
 from verify_transactional import verify_transactional
+from test_transactional_startup import check_startup_lifecycle
 app="fixtureonlystripepreview"
 assert len(app)==24
 filament={"prod_example_one":["variant_fixture_one"],"prod_example_two":["variant_fixture_two"]}
@@ -40,4 +41,5 @@ check_browse(d["phase1"],d["phase2"],d["browse"],inv)
 check_review_delta(d["browse"],d["review"],inv)
 check_sandbox_delta(d["review"],d["sandbox"])
 verify_transactional(d["sandbox"],d["stripe-egress"],d["transactional"],inv,root)
-print("PASS all rendered models; no service started")
+check_startup_lifecycle(d["transactional"]["services"]["medusa"]["command"])
+print("PASS all rendered models and synthetic Medusa startup lifecycle; no service started")

@@ -10,6 +10,15 @@ from verify import Reject, require
 from verify_stripe_webhook import SERVICE, SECRET, check_webhook_delta
 from verify_stripe_api_egress import check_egress_delta
 
+MEDUSA_MIGRATE = "/opt/apps/backend/node_modules/.bin/medusa db:migrate"
+MEDUSA_CATALOGUE_GUARD = "node /opt/apps/backend/scripts/guard-catalogue-simulation.cjs"
+MEDUSA_START = "exec /opt/apps/backend/node_modules/.bin/medusa start"
+MEDUSA_TRANSACTION_START = [
+    "sh", "-lc",
+    "COMMERCE_PREVIEW_STRIPE_PROCESS_WEBHOOKS=false " + MEDUSA_MIGRATE +
+    " && " + MEDUSA_CATALOGUE_GUARD + " && " + MEDUSA_START,
+]
+
 REDIS_BASE = ["redis-server", "--appendonly", "yes", "--maxmemory", "192mb", "--maxmemory-policy", "allkeys-lru"]
 REDIS_QUEUE = ["redis-server", "--appendonly", "yes", "--appendfsync", "always",
                "--maxmemory", "192mb", "--maxmemory-policy", "noeviction"]
@@ -23,7 +32,11 @@ def verify_transactional(sandbox, egress, live_model, receipt, repo):
     if not worker["secrets"] and "secrets" not in egress:
         worker.pop("secrets")
     check_webhook_delta(worker, live_model, receipt)
-    environment = worker["services"]["medusa"]["environment"]
+    medusa = worker["services"]["medusa"]
+    require("command" not in egress["services"]["medusa"]
+            and medusa.pop("command", None) == MEDUSA_TRANSACTION_START,
+            "only the migration subprocess disables sandbox webhook processing")
+    environment = medusa["environment"]
     require(environment.pop("COMMERCE_PREVIEW_STRIPE_PROCESS_WEBHOOKS", None) == "true"
             and environment.get("MEDUSA_WORKER_MODE") == "shared"
             and environment.get("REDIS_URL") == "redis://redis:6379/0",

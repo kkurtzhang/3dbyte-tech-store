@@ -43,6 +43,9 @@ gateway response from merely acknowledging an event that no worker handles.
 The preview Redis uses a persistent AOF and rejects writes rather than
 silently evicting queued events. This is not a migration of staging or
 production's queues. The previous provider-off build is the rollback.
+Medusa's migration CLI loads config in server mode, so only the migration
+child suppresses the sandbox webhook worker flag. The existing catalogue guard
+and subsequent shared Medusa server retain the worker flag and queue settings.
 
 Render base sandbox, sandbox-plus-egress, and the transactional candidate
 with `--profile preview-stripe-ingress` privately. Run the existing sandbox

@@ -1,6 +1,10 @@
 {
   "services": {
     "medusa": {
+      "command": [
+        "sh", "-lc",
+        "COMMERCE_PREVIEW_STRIPE_PROCESS_WEBHOOKS=false /opt/apps/backend/node_modules/.bin/medusa db:migrate && node /opt/apps/backend/scripts/guard-catalogue-simulation.cjs && exec /opt/apps/backend/node_modules/.bin/medusa start"
+      ],
       "environment": {
         "MEDUSA_WORKER_MODE": "shared",
         "COMMERCE_PREVIEW_STRIPE_PROCESS_WEBHOOKS": "true"
