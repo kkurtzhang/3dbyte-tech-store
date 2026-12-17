@@ -92,7 +92,7 @@ export async function previewProducts(request: Request, env: Env, send: Transpor
     ...(region ? {
       region_id: region,
       ...(country ? { country_code: "au" } : {}),
-      ...(currency ? { currency_code: "aud" } : {}),
+      // Medusa derives currency from the region and rejects a currency_code query field.
     } : {}),
   }).toString()
   return requestUpstream(url, {

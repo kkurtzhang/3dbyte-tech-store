@@ -28,12 +28,20 @@ test("ordinary product autocomplete has a fixed query projection and private ori
       assert.equal(url.searchParams.get("q"), "fixture")
       assert.equal(url.searchParams.get("region_id"), "reg_previewfixture")
       assert.equal(url.searchParams.get("country_code"), "au")
+      if (url.searchParams.has("currency_code")) {
+        return Response.json({
+          message: "Invalid request: Unrecognized fields: 'currency_code'",
+        }, { status: 400 })
+      }
       assert.match(url.searchParams.get("fields"), /calculated_price/)
       assert.equal(url.searchParams.get("limit"), "6")
       assert.deepEqual(init.headers, { "x-publishable-api-key": "pk_preview_fixture" })
       assert.equal(init.redirect, "error")
       assert.equal(init.cache, "no-store")
-      return Response.json({ products: [{ handle: "commerce-preview-smoke" }] }, {
+      return Response.json({ products: [{
+        handle: "commerce-preview-smoke",
+        variants: [{ calculated_price: { calculated_amount: 23, currency_code: "aud" } }],
+      }] }, {
         headers: { "Set-Cookie": "discard=fixture", Location: "/discard" }
       })
     })
@@ -41,7 +49,9 @@ test("ordinary product autocomplete has a fixed query projection and private ori
   assert.equal(response.headers.get("cache-control"), "private, no-store")
   assert.equal(response.headers.get("set-cookie"), null)
   assert.equal(response.headers.get("location"), null)
-  assert.equal((await response.json()).products[0].handle, "commerce-preview-smoke")
+  const result = (await response.json()).products[0]
+  assert.equal(result.handle, "commerce-preview-smoke")
+  assert.deepEqual(result.variants[0].calculated_price, { calculated_amount: 23, currency_code: "aud" })
 })
 
 test("a fresh browser without a region receives catalogue suggestions without price fields", async () => {
