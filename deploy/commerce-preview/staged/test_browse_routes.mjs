@@ -44,6 +44,30 @@ test("ordinary product autocomplete has a fixed query projection and private ori
   assert.equal((await response.json()).products[0].handle, "commerce-preview-smoke")
 })
 
+test("a fresh browser without a region receives catalogue suggestions without price fields", async () => {
+  for (const query of [
+    "q=Preview",
+    "q=Preview&country_code=au&currency_code=aud&fields=*variants.calculated_price",
+  ]) {
+    const response = await previewProducts(product(query), config, async (url, init) => {
+      assert.equal(url.origin, "http://medusa:9000")
+      assert.equal(url.searchParams.get("q"), "Preview")
+      assert.equal(url.searchParams.get("limit"), "6")
+      assert.deepEqual(init.headers, { "x-publishable-api-key": "pk_preview_fixture" })
+      if (!url.searchParams.has("region_id") && url.searchParams.get("fields").includes("calculated_price")) {
+        return Response.json({ message: "Missing required pricing context to calculate prices - region_id" }, { status: 400 })
+      }
+      assert.doesNotMatch(url.searchParams.get("fields"), /calculated_price|variants\.prices/)
+      assert.equal(url.searchParams.has("region_id"), false)
+      assert.equal(url.searchParams.has("country_code"), false)
+      assert.equal(url.searchParams.has("currency_code"), false)
+      return Response.json({ products: [{ handle: "commerce-preview-smoke" }] })
+    })
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).products[0].handle, "commerce-preview-smoke")
+  }
+})
+
 test("ordinary browser facet POST uses the fixture product index and search-only credential", async () => {
   const op = { q: "fixture", limit: 0, facets: ["brand.id", "price_aud"], filter: ["is_bundle = false"] }
   const response = await previewSearch(search(op), config, async (url, init) => {

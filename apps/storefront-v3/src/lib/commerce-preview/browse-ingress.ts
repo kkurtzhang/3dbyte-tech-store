@@ -1,7 +1,7 @@
 // Used only by the preview's two explicit App Router handlers. No general proxy.
 const SITE = "https://commerce-preview.3dbytetech.com.au"
-const PRODUCT_FIELDS =
-  "id,handle,title,thumbnail,*variants,*variants.calculated_price,*variants.prices,*bundle"
+const UNPRICED_PRODUCT_FIELDS = "id,handle,title,thumbnail,*variants,*bundle"
+const PRICED_PRODUCT_FIELDS = UNPRICED_PRODUCT_FIELDS + ",*variants.calculated_price,*variants.prices"
 const PRODUCT_PARAMS = new Set(["q", "limit", "fields", "region_id", "country_code", "currency_code"])
 const SEARCH_PARAMS = new Set(["q", "limit", "offset", "facets", "filter"])
 const MAX_SEARCH_BYTES = 8192
@@ -85,10 +85,15 @@ export async function previewProducts(request: Request, env: Env, send: Transpor
     return jsonError(503, "Preview catalogue is not configured")
   }
   const url = new URL("http://medusa:9000/store/products")
+  // A fresh browser may not have a region cookie. Medusa requires a region
+  // to expand calculated prices; keep autocomplete readable without guessing it.
   url.search = new URLSearchParams({
-    q, limit: "6", fields: PRODUCT_FIELDS, ...(region ? { region_id: region } : {}),
-    ...(country ? { country_code: "au" } : {}),
-    ...(currency ? { currency_code: "aud" } : {}),
+    q, limit: "6", fields: region ? PRICED_PRODUCT_FIELDS : UNPRICED_PRODUCT_FIELDS,
+    ...(region ? {
+      region_id: region,
+      ...(country ? { country_code: "au" } : {}),
+      ...(currency ? { currency_code: "aud" } : {}),
+    } : {}),
   }).toString()
   return requestUpstream(url, {
     method: "GET", headers: { "x-publishable-api-key": key },
