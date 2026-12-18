@@ -1,3 +1,4 @@
+import { checkBundle, checkBundleTargets } from "./bundle"
 import { Modules } from "@medusajs/framework/utils"
 import {
   createProductsWorkflow,
@@ -33,6 +34,11 @@ type SalesChannelModule = {
 }
 
 type StrapiDraftModule = {
+  fillEmptyBundleDescription: (
+    id: string,
+    handle: string,
+    text: string
+  ) => Promise<unknown>
   upsertAiProductDescriptionDraft: (
     input: Record<string, unknown>
   ) => Promise<unknown>
@@ -498,6 +504,8 @@ export async function importAiProductDraft({
   )
   const approvedChanges = getApprovedChanges(draft.approved_changes)
   const importTargets = getImportTargets(draft.approved_import_targets)
+  const isBundle = await checkBundle(container, draft)
+  if (isBundle) checkBundleTargets(importTargets)
   const progress = getImportProgress(draft.import_progress)
   const productModule = container.resolve(Modules.PRODUCT) as ProductModule
   let product: Record<string, unknown>
@@ -582,23 +590,30 @@ export async function importAiProductDraft({
     importTargets.strapi_description_draft &&
     !isComplete(progress, "strapi_description_draft")
   ) {
-    await getStrapiModule().upsertAiProductDescriptionDraft({
-      medusa_product_id: productId,
-      product_title: productTitle,
-      product_handle: productHandle,
-      rich_description: stripUnsafeHtml(
-        normalizedDraft.content_draft.short_description
-      ),
-      features: sanitizeList(normalizedDraft.content_draft.feature_bullets),
-      specifications: {},
-      seo_title: stripUnsafeHtml(normalizedDraft.content_draft.seo_title),
-      seo_description: stripUnsafeHtml(
-        normalizedDraft.content_draft.seo_description
-      ),
-      meta_keywords: sanitizeList(
-        normalizedDraft.content_draft.ai_search_keywords
-      ),
-    })
+    if (isBundle) {
+      await getStrapiModule().fillEmptyBundleDescription(
+        productId,
+        productHandle,
+        stripUnsafeHtml(normalizedDraft.content_draft.short_description)
+      )
+    } else
+      await getStrapiModule().upsertAiProductDescriptionDraft({
+        medusa_product_id: productId,
+        product_title: productTitle,
+        product_handle: productHandle,
+        rich_description: stripUnsafeHtml(
+          normalizedDraft.content_draft.short_description
+        ),
+        features: sanitizeList(normalizedDraft.content_draft.feature_bullets),
+        specifications: {},
+        seo_title: stripUnsafeHtml(normalizedDraft.content_draft.seo_title),
+        seo_description: stripUnsafeHtml(
+          normalizedDraft.content_draft.seo_description
+        ),
+        meta_keywords: sanitizeList(
+          normalizedDraft.content_draft.ai_search_keywords
+        ),
+      })
     await recordProgress(
       progress,
       "strapi_description_draft",

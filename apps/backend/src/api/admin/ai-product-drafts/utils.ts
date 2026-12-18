@@ -1,3 +1,4 @@
+import { checkBundle } from "../../../lib/ai-product-drafts/bundle"
 import type { Context } from "@medusajs/framework/types"
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
@@ -455,6 +456,24 @@ export async function createDraftFromHermesPacket(
     return res.status(201).json({ draft })
   }
 
+  if (
+    packet.packet_version === 3 &&
+    (packet.bundle || packet.classification.kind === "bundle")
+  ) {
+    try {
+      await checkBundle(req.scope, {
+        raw_packet: packet,
+        product_id: packet.product_id,
+        product_handle: packet.product_handle,
+        resolved_operation: packet.requested_operation,
+      })
+    } catch {
+      return res.status(409).json({
+        error:
+          "Verify the bundle identity, contents and evidence before submission.",
+      })
+    }
+  }
   const candidates = await resolveProductCandidates(req, packet)
   const requestedOperation: AiProductDraftRequestedOperation = isV2
     ? packet.requested_operation

@@ -313,6 +313,11 @@ export default defineMiddlewares({
       middlewares: [authenticate("user", ["session", "bearer", "api-key"])],
     },
     {
+      matcher: "/integrations/hermes/product-drafts/preview",
+      methods: ["POST"],
+      middlewares: [hermesProductDraftRateLimit, hermesProductDraftPayloadLimit],
+    },
+    {
       matcher: "/integrations/hermes/product-drafts",
       methods: ["POST"],
       middlewares: [
