@@ -1,6 +1,7 @@
 import { z } from "@medusajs/framework/zod"
 
 export const ProductKindSchema = z.enum([
+  "bundle",
   "filament",
   "hotend",
   "nozzle",
@@ -47,6 +48,7 @@ const filamentOnly = new Set<FactField>([
   "compatible_build_surfaces",
 ])
 export function isFieldApplicable(kind: ProductKind, field: FactField) {
+  if (kind === "bundle") return false
   if (filamentOnly.has(field)) return kind === "filament"
   if (field === "nozzle_diameter_mm" || field === "thread")
     return ["nozzle", "hotend"].includes(kind)
@@ -67,6 +69,7 @@ export function isFieldApplicable(kind: ProductKind, field: FactField) {
   return true
 }
 export const requiredFacts: Record<ProductKind, FactField[]> = {
+  bundle: [], // Membership is validated separately from technical facts.
   filament: [
     "material",
     "diameter_mm",

@@ -304,7 +304,8 @@
             "power_supply",
             "tool",
             "hardware",
-            "accessory"
+            "accessory",
+            "bundle"
           ]
         }
       },
@@ -836,6 +837,52 @@
         ],
         "additionalProperties": false
       }
+    },
+    "bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "items"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "items": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "product_id",
+              "title",
+              "quantity"
+            ],
+            "properties": {
+              "product_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              }
+            }
+          }
+        }
+      }
     }
   },
   "required": [
@@ -857,5 +904,48 @@
   ],
   "additionalProperties": false,
   "$id": "https://3dbyte.tech/schemas/hermes/product-research-packet.v3.json",
-  "description": "Product Research Packet v3. Backend validation additionally enforces field-specific value types, range ordering, category applicability, source references and quality gates. Use the v3 runbook before submitting."
+  "description": "Product Research Packet v3. Backend validation additionally enforces field-specific value types, range ordering, category applicability, source references and quality gates. Use the v3 runbook before submitting.",
+  "if": {
+    "properties": {
+      "classification": {
+        "properties": {
+          "kind": {
+            "const": "bundle"
+          }
+        }
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "bundle",
+      "product_id",
+      "product_handle"
+    ],
+    "properties": {
+      "requested_operation": {
+        "const": "enrich"
+      },
+      "product_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "product_handle": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "facts": {
+        "maxItems": 0
+      }
+    }
+  },
+  "else": {
+    "not": {
+      "required": [
+        "bundle"
+      ]
+    }
+  }
 }

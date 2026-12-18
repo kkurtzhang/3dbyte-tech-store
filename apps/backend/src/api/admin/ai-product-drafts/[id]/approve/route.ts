@@ -1,4 +1,8 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import {
+  checkBundle,
+  checkBundleTargets,
+} from "../../../../../lib/ai-product-drafts/bundle"
 import { withAiDraftLock } from "../../../../../lib/ai-product-drafts/locking"
 import {
   assessAiProductDraftQuality,
@@ -102,12 +106,10 @@ async function mutateDraft(req: MedusaRequest, res: MedusaResponse) {
   }
   const reviewHash = draftReviewHash(draft)
   if (body.review_acknowledged !== true || body.review_hash !== reviewHash) {
-    return res
-      .status(409)
-      .json({
-        error:
-          "Verify the source evidence and acknowledge the current research before approval.",
-      })
+    return res.status(409).json({
+      error:
+        "Verify the source evidence and acknowledge the current research before approval.",
+    })
   }
   const notes = typeof body.notes === "string" ? body.notes.trim() : ""
   const proposedChanges = getProposedChanges(draft.proposed_changes)
@@ -147,6 +149,18 @@ async function mutateDraft(req: MedusaRequest, res: MedusaResponse) {
       error:
         "import_targets must provide boolean values for every supported target",
     })
+  }
+
+  if (quality.product_kind === "bundle") {
+    try {
+      checkBundleTargets(importTargets)
+      await checkBundle(req.scope, draft)
+    } catch {
+      return res.status(409).json({
+        error:
+          "Check bundle contents and select only the Strapi description draft.",
+      })
+    }
   }
 
   const submittedSnapshotHash =

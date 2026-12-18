@@ -324,6 +324,37 @@ class StrapiModuleService {
     }
   }
 
+  // A bundle may fill an empty description only. Never replace SEO, images,
+  // specifications, other editorial work or a published version.
+  async fillEmptyBundleDescription(productId: string, handle: string, text: string) {
+    const documents = new Set<string>();
+    let draftId = "";
+    let alreadySaved = false;
+    for (const status of ["draft", "published"]) {
+      const response = await this.makeRequest(
+        `product-descriptions?filters[medusa_product_id][$eq]=${encodeURIComponent(productId)}&status=${status}&pagination[pageSize]=2`
+      );
+      if (!Array.isArray(response.data) || response.data.length > 1) throw new Error("Ambiguous bundle description");
+      const row = response.data[0];
+      if (!row) continue;
+      if (!row.documentId || row.product_handle !== handle || row.medusa_product_id !== productId)
+        throw new Error("Bundle editorial identity changed");
+      documents.add(row.documentId);
+      if (status === "draft") {
+        draftId = row.documentId;
+        alreadySaved = row.rich_description === text;
+      }
+      if (row.rich_description && !(status === "draft" && alreadySaved))
+        throw new Error("Existing bundle copy requires manual reconciliation");
+    }
+    if (!draftId || documents.size !== 1) throw new Error("Expected one existing CMS bundle draft");
+    if (alreadySaved) return;
+    return this.makeRequest(`product-descriptions/${encodeURIComponent(draftId)}?status=draft`, {
+      method: "PUT",
+      body: JSON.stringify({ data: { rich_description: text, sync_status: "manual" } }),
+    });
+  }
+
   async upsertAiProductDescriptionDraft(
     draft: AiProductDescriptionDraftData
   ): Promise<unknown> {

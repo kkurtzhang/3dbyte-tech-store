@@ -21,3 +21,21 @@ describe("AI draft CMS identity safety", () => {
     expect(global.fetch).toHaveBeenLastCalledWith("http://cms.test/api/product-descriptions/canonical?status=draft", expect.objectContaining({ method: "PUT" }))
   })
 })
+
+describe("bundle copy only", () => {
+  const row = { medusa_product_id: "prod_1", product_handle: "pack", documentId: "one", seo_title: "Existing" }
+  beforeEach(() => { global.fetch = jest.fn() })
+  it("fills empty copy without changing other fields or publishing", async () => {
+    const request = global.fetch as jest.Mock
+    request.mockResolvedValueOnce(response([row])).mockResolvedValueOnce(response([row])).mockResolvedValueOnce(response(row))
+    await service().fillEmptyBundleDescription("prod_1", "pack", "Reviewed copy")
+    expect(request.mock.calls[2][0]).toBe("http://cms.test/api/product-descriptions/one?status=draft")
+    expect(JSON.parse(request.mock.calls[2][1].body)).toEqual({data:{rich_description:"Reviewed copy",sync_status:"manual"}})
+  })
+  it.each([{...row,rich_description:"Manual changes"}, {...row, documentId:"two"}, {...row,product_handle:"other"}])("protects existing editorial work and identity", async other => {
+    const request = global.fetch as jest.Mock
+    request.mockResolvedValueOnce(response([row])).mockResolvedValueOnce(response([other]))
+    await expect(service().fillEmptyBundleDescription("prod_1","pack","Reviewed copy")).rejects.toThrow()
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+})

@@ -164,6 +164,24 @@ export const ProductResearchPacketV3Schema = ProductResearchPacketV2Schema.omit(
 )
   .extend({
     packet_version: z.literal(3),
+    bundle: z
+      .object({
+        id: nonEmptyTrimmedString.max(120),
+        items: z
+          .array(
+            z
+              .object({
+                product_id: nonEmptyTrimmedString.max(120),
+                title: nonEmptyTrimmedString.max(200),
+                quantity: z.number().int().positive().max(10000),
+              })
+              .strict()
+          )
+          .min(2)
+          .max(30),
+      })
+      .strict()
+      .optional(),
     classification: ResearchEvidenceSchema.extend({
       kind: ProductKindSchema,
     }).strict(),

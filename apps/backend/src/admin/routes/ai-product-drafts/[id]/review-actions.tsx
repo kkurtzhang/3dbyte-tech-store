@@ -197,6 +197,7 @@ function DraftChangeReview({
 export function DraftReviewActions({ draft }: { draft: AdminAiProductDraft }) {
   const [reviewAcknowledged, setReviewAcknowledged] = useState(false)
   const actionAvailability = getAiProductDraftActionAvailability(draft.status, draft)
+  const bundle = draft.quality?.product_kind === "bundle"
   const changes = draft.proposed_changes || []
   const reviewedChanges = draft.approved_changes || changes
   const [selectedChangePaths, setSelectedChangePaths] = useState(
@@ -212,9 +213,9 @@ export function DraftReviewActions({ draft }: { draft: AdminAiProductDraft }) {
   const [importTargets, setImportTargets] =
     useState<AdminAiProductDraftImportTargets>(
       draft.approved_import_targets || {
-        medusa_metadata: true,
+        medusa_metadata: !bundle,
         strapi_description_draft: true,
-        product_document_drafts: true,
+        product_document_drafts: !bundle,
       }
     )
   const [rejectionReason, setRejectionReason] = useState("")
@@ -328,7 +329,7 @@ export function DraftReviewActions({ draft }: { draft: AdminAiProductDraft }) {
         <DraftChangeReview
           changes={changes}
           disabled={
-            !actionAvailability.canApprove || !draft.quality?.can_approve
+            bundle || !actionAvailability.canApprove || !draft.quality?.can_approve
           }
           importTargets={importTargets}
           onImportTargetChange={setImportTarget}

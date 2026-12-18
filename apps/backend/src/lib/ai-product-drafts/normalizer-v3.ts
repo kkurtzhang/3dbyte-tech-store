@@ -1,6 +1,7 @@
 import { InternalAiProductDraftSchema } from "./schemas"
 import { isFieldApplicable, requiredFacts } from "./product-fields"
 import type { InternalAiProductDraft, ProductResearchPacketV3 } from "./schemas"
+import { bundleErrors } from "./bundle"
 
 export type DraftQuality = {
   version: 1
@@ -30,7 +31,8 @@ export function normalizeV3(packet: ProductResearchPacketV3): {
   draft: InternalAiProductDraft
   quality: DraftQuality
 } {
-  const blockers: string[] = []
+  const blockers = bundleErrors(packet)
+  const bundle = packet.classification.kind === "bundle"
   const warnings = [...packet.warnings]
   const kind = packet.classification.kind
   const sources = new Map(packet.sources.map((source) => [source.id, source]))
@@ -90,7 +92,8 @@ export function normalizeV3(packet: ProductResearchPacketV3): {
     ai_core: { schema_version: 1 },
     three_d_printing: { schema_version: 1 },
   }
-  if (validateEvidence(packet.classification, "Product kind")) {
+  const classified = validateEvidence(packet.classification, "Product kind")
+  if (classified && !bundle) {
     metadata.ai_core!.product_kind = kind
     metadata.three_d_printing!.product_kind = kind
     addClaim("metadata.ai_core.product_kind", kind, packet.classification)
@@ -179,9 +182,11 @@ export function normalizeV3(packet: ProductResearchPacketV3): {
     supplier_product_page: ["other", "supplier_product_page"],
     other: ["other", "supplier_product_page"],
   } as const
-  const metadataCoverage =
-    requiredFacts[kind].filter((f) => supported.has(f)).length /
-    requiredFacts[kind].length
+  const memberCount = bundle ? (packet.bundle?.items.length ?? 0) : 0
+  const metadataCoverage = bundle
+    ? Number(classified && !blockers.length)
+    : requiredFacts[kind].filter((f) => supported.has(f)).length /
+      requiredFacts[kind].length
   const contentCoverage = entries.length ? supportedContent / entries.length : 0
   const quality: DraftQuality = {
     version: 1,
@@ -189,8 +194,10 @@ export function normalizeV3(packet: ProductResearchPacketV3): {
     product_kind: kind,
     blockers: [...new Set(blockers)],
     warnings: [...new Set(warnings)],
-    required_facts: requiredFacts[kind].length,
-    supported_facts: requiredFacts[kind].filter((f) => supported.has(f)).length,
+    required_facts: bundle ? memberCount : requiredFacts[kind].length,
+    supported_facts: bundle
+      ? memberCount * metadataCoverage
+      : requiredFacts[kind].filter((f) => supported.has(f)).length,
     content_fields: entries.length,
     supported_content_fields: supportedContent,
     exact_sources: exactSources.length,
@@ -202,23 +209,29 @@ export function normalizeV3(packet: ProductResearchPacketV3): {
       product_handle: packet.product_handle || undefined,
       product_title: packet.product_input.product_name,
     },
-    metadata,
+    metadata: bundle ? {} : metadata,
     content_draft: packet.draft_content,
     related_content_suggestions: packet.related_content_suggestions,
-    product_document_suggestions: exactSources.map((s) => ({
-      title: s.title,
-      document_type: documentTypes[s.source_type][0],
-      source_kind: documentTypes[s.source_type][1],
-      source_url: s.url,
-      source_label: s.title.slice(0, 120),
-      source_checked_at: s.retrieved_at,
-      search_keywords: packet.draft_content.ai_search_keywords.slice(0, 20),
-      confidence: Math.min(
-        ...[packet.classification, ...packet.facts, ...packet.content_evidence]
-          .filter((e) => e.source_ids.includes(s.id) && e.confidence >= 0.8)
-          .map((e) => e.confidence)
-      ),
-    })),
+    product_document_suggestions: bundle
+      ? []
+      : exactSources.map((s) => ({
+          title: s.title,
+          document_type: documentTypes[s.source_type][0],
+          source_kind: documentTypes[s.source_type][1],
+          source_url: s.url,
+          source_label: s.title.slice(0, 120),
+          source_checked_at: s.retrieved_at,
+          search_keywords: packet.draft_content.ai_search_keywords.slice(0, 20),
+          confidence: Math.min(
+            ...[
+              packet.classification,
+              ...packet.facts,
+              ...packet.content_evidence,
+            ]
+              .filter((e) => e.source_ids.includes(s.id) && e.confidence >= 0.8)
+              .map((e) => e.confidence)
+          ),
+        })),
     claim_evidence: claimEvidence,
     warnings: quality.warnings,
     // Compatibility only; the Admin shows coverage and blockers, not "accuracy".
