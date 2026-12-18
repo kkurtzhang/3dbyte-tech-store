@@ -86,6 +86,21 @@ createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return respond(res, 204, null)
   const url = new URL(req.url, 'http://127.0.0.1')
   const match = /^\/store\/carts\/([^/]+)(\/line-items-priced)?$/.exec(url.pathname)
+  if (req.method === 'POST' && url.pathname === '/store/shopping-carts') {
+    try {
+      const { region_id, mix_digest, transfer_digest, ...unexpected } = await readBody(req)
+      const isDigest = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+      if (region_id !== region.id || Object.keys(unexpected).length ||
+          !isDigest(mix_digest) || !isDigest(transfer_digest) || mix_digest === transfer_digest) {
+        return respond(res, 400, { message: 'Invalid fixture shopping-cart grant' })
+      }
+      const cart = makeCart()
+      carts.set(cart.id, cart)
+      return respond(res, 200, { id: cart.id, guest: true })
+    } catch {
+      return respond(res, 400, { message: 'Invalid fixture shopping-cart payload' })
+    }
+  }
   if (req.method === 'POST' && url.pathname === '/store/carts') {
     try {
       const payload = await readBody(req)

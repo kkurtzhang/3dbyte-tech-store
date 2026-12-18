@@ -70,6 +70,9 @@ test("selected filament adds the exact SKU and total to the cart", async ({ page
     ({ name }) => name === "_medusa_cart_id",
   )?.value ?? "").toMatch(/^cart_ci_/)
   const { value: cartId } = (await context.cookies()).find(({ name }) => name === "_medusa_cart_id")!
+  const grant = (await context.cookies()).find(({ name }) => name === "_3db_shopping_cart")
+  expect(grant?.httpOnly).toBe(true)
+  expect(grant?.value.startsWith(cartId + ".")).toBe(true)
   const fixtureOrigin = process.env.MEDUSA_SERVER_BACKEND_URL ?? "http://127.0.0.1:9031"
   await expect.poll(async () => {
     const response = await request.get(`${fixtureOrigin}/store/carts/${cartId}`)
