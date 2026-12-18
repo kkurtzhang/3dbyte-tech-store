@@ -216,6 +216,7 @@ export async function updateCart({
     region_id?: string
     shipping_address?: any
     billing_address?: any
+    additional_data?: { filament_price_review: true }
   }
 }): Promise<MedusaCart> {
   await sdk.store.cart.update(cartId, data)

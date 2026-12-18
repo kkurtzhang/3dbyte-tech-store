@@ -1,10 +1,11 @@
 import type { ExecArgs, IPromotionModuleService } from "@medusajs/framework/types"
 import { Modules } from "@medusajs/framework/utils"
-import { FILAMENT_CODES, FILAMENT_TIERS, readFilamentBulkConfig } from "../lib/filament-bulk/pricing"
+import { resolveFilamentBulkConfig } from "../lib/filament-bulk/config"
+import { FILAMENT_CODES, FILAMENT_TIERS } from "../lib/filament-bulk/pricing"
 
 // Creates the pair as drafts, never overwriting or activating an existing offer.
 export default async function prepareFilamentBulkPromotions({ container }: ExecArgs) {
-  if (!readFilamentBulkConfig()) throw new Error("Set a valid FILAMENT_BULK_CATALOG before preparing the offer.")
+  if (!await resolveFilamentBulkConfig(container)) throw new Error("Select eligible filament variants before preparing the offer.")
   const rates = [Number(process.env.FILAMENT_BULK_5_PERCENT), Number(process.env.FILAMENT_BULK_10_PERCENT)]
   if (!rates.every(rate => Number.isFinite(rate) && rate > 0 && rate < 100) || rates[0] >= rates[1]) {
     throw new Error("Set margin-approved percentage rates with 0 < 5-roll rate < 10-roll rate < 100.")

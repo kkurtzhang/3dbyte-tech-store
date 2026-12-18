@@ -18,6 +18,8 @@ import { storeLocalityAutocompleteMiddlewares } from "./store/localities/autocom
 import { UpsertPreorderVariantSchema } from "./admin/variants/[id]/preorders/route";
 import { NewShoppingCart } from "./store/shopping-carts/route";
 import { FilamentMixSchema } from "./store/carts/[id]/filament-mix/route";
+import { SaveFilamentSelectionSchema } from "../lib/filament-bulk/config";
+import { SaveFilamentRatesSchema } from "../lib/filament-bulk/rates";
 import { AddPricedLineItemSchema } from "./store/carts/[id]/line-items-priced/route";
 import { PostAdminCreateBundledProduct } from "./admin/bundled-products/validators";
 import {
@@ -63,6 +65,34 @@ export const GetBrandsSchema = createFindParams();
 
 export default defineMiddlewares({
   routes: [
+    {
+      matcher: "/admin/filament-bulk/config",
+      methods: ["GET"],
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      matcher: "/admin/filament-bulk/config",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "96kb" },
+      middlewares: [
+        authenticate("user", ["session", "bearer"]),
+        validateAndTransformBody(SaveFilamentSelectionSchema),
+      ],
+    },
+    {
+      matcher: "/admin/filament-bulk/rates",
+      methods: ["GET"],
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      matcher: "/admin/filament-bulk/rates",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "1kb" },
+      middlewares: [
+        authenticate("user", ["session", "bearer"]),
+        validateAndTransformBody(SaveFilamentRatesSchema),
+      ],
+    },
     {
       matcher: "/admin/products/:id/knowledge-reference-preview",
       methods: ["GET"],

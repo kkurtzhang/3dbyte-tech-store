@@ -1,6 +1,8 @@
 import { createStep, createWorkflow, StepResponse, WorkflowResponse, when } from "@medusajs/framework/workflows-sdk"
+import { MedusaError } from "@medusajs/framework/utils"
+import { resolveFilamentBulkConfig } from "../lib/filament-bulk/config"
 import { acquireLockStep, releaseLockStep, addToCartWorkflow } from "@medusajs/medusa/core-flows"
-import { checkOwner, db, deny, hash, confirmOperation, type Authority } from "../lib/cart-ownership/authority"
+import { checkOwner, db, deny, confirmOperation, isConfirmedMix, mixSelectionHash, type Authority } from "../lib/cart-ownership/authority"
 
 type AddMix = Authority & {
   lockOwner: string
@@ -11,12 +13,14 @@ const reserve = createStep("reserve-shopping-cart-mix", async (input: AddMix, { 
   const cart = await checkOwner(container, input, "mix")
   if (cart.currency_code !== "aud") return deny()
   const key = { cart_id: input.id, operation_id: input.operation }
-  const selection_hash = hash(JSON.stringify(input.items.map(({ variant_id, quantity }) => [variant_id, quantity]).sort()))
+  const selection_hash = mixSelectionHash(input.items)
   const connection = db(container)
-  const receipt = await connection("shopping_cart_operation").where(key).first()
-  if (receipt) {
-    if (receipt.selection_hash !== selection_hash || !receipt.confirmed_at) return deny()
+  if (await isConfirmedMix(container, key, selection_hash)) {
     return new StepResponse<boolean, typeof key | null>(false, null)
+  }
+  const config = await resolveFilamentBulkConfig(container)
+  if (!config || input.items.some(item => !config.variantProducts.has(item.variant_id))) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "One or more rolls are no longer eligible.")
   }
   await connection("shopping_cart_operation").insert({ ...key, selection_hash })
   return new StepResponse<boolean, typeof key | null>(true, key)

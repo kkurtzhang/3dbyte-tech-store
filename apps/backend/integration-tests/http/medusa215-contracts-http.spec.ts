@@ -26,6 +26,7 @@ import {
   createShippingProfilesWorkflow,
   createStockLocationsWorkflow,
   createProductsWorkflow,
+  createUserAccountWorkflow,
   createRegionsWorkflow,
   createSalesChannelsWorkflow,
   linkSalesChannelsToApiKeyWorkflow,
@@ -54,10 +55,10 @@ if (enabled) {
   const fixture = mkdtempSync(path.join(tmpdir(), "medusa215-http-"));
   mkdirSync(path.join(fixture, "src/links"), { recursive: true });
   mkdirSync(path.join(fixture, "src/workflows/hooks"), { recursive: true });
-  symlinkSync(
-    path.join(backend, "src/workflows/hooks/filament-bulk-promotions.ts"),
-    path.join(fixture, "src/workflows/hooks/filament-bulk-promotions.ts"),
-  );
+  for (const hook of ["filament-bulk-promotions.ts", "filament-checkout-price-review.ts"]) {
+    symlinkSync(path.join(backend, "src/workflows/hooks", hook),
+      path.join(fixture, "src/workflows/hooks", hook));
+  }
   for (const name of ["api", "modules"])
     symlinkSync(
       path.join(backend, "src", name),
@@ -91,6 +92,7 @@ module.exports = defineConfig({
   { resolve: ${JSON.stringify(path.join(backend, "src/modules/account-coordination"))} },
   { resolve: "@medusajs/medusa/locking", options: { providers: [{ resolve: "@medusajs/medusa/locking-postgres", id: "locking-postgres", is_default: true }] } },
   { resolve: ${JSON.stringify(path.join(backend, "src/modules/bundled-product"))} },
+  { resolve: ${JSON.stringify(path.join(backend, "src/modules/filament-bulk-config"))} },
   { resolve: ${JSON.stringify(path.join(backend, "src/modules/preorder"))} },
  ]
 })`,
@@ -178,8 +180,12 @@ module.exports = defineConfig({
         const { result: [region] } = await createRegionsWorkflow(container).run({
           input: { regions: [{ name: "Synthetic AU", currency_code: "aud", countries: ["au"] }] },
         });
+        const category = await container.resolve(Modules.PRODUCT).createProductCategories({
+          name: "Filament", handle: "filament", is_active: true, is_internal: false,
+        });
         const { result: products } = await createProductsWorkflow(container).run({
           input: { products: ["PLA", "PETG", "Accessory", "Unavailable PLA"].map(title => ({
+            categories: title === "Accessory" ? [] : [{ id: category.id }],
             title,
             status: "published",
             discountable: true,
@@ -299,6 +305,102 @@ module.exports = defineConfig({
           const aLine = bulk.items.find((item: { variant_id: string }) => item.variant_id === a);
           await api.delete(`${cart}/line-items/${aLine.id}`, { headers });
           expect((await getCart()).discount_total).toBe(0);
+
+          // Exercise the actual Admin and Store route boundary with fixture identities.
+          const configUrl = "/admin/filament-bulk/config";
+          await expect(api.get(configUrl)).rejects.toMatchObject({ response: { status: 401 } });
+          const buyer = { email: "fixture-config-buyer@example.invalid", password: "isolated-fixture-only-password" };
+          const buyerRegistration = await api.post("/auth/customer/emailpass/register", buyer);
+          await api.post("/store/customers", { email: buyer.email }, { headers: {
+            ...headers, Authorization: `Bearer ${buyerRegistration.data.token}`,
+          } });
+          const buyerLogin = await api.post("/auth/customer/emailpass", buyer);
+          const customerHeaders = { Authorization: `Bearer ${buyerLogin.data.token}` };
+          await expect(api.get(configUrl, { headers: customerHeaders }))
+            .rejects.toMatchObject({ response: { status: 401 } });
+          await expect(api.post(configUrl, { catalog: {}, revision: 0 }, { headers: customerHeaders }))
+            .rejects.toMatchObject({ response: { status: 401 } });
+
+          const operator = { email: "fixture-config-admin@example.invalid", password: "isolated-admin-fixture-password" };
+          const registration = await api.post("/auth/user/emailpass/register", operator);
+          const claims = JSON.parse(Buffer.from(registration.data.token.split(".")[1], "base64url").toString("utf8"));
+          await createUserAccountWorkflow(container).run({
+            input: { authIdentityId: claims.auth_identity_id, userData: { email: operator.email } },
+          });
+          const login = await api.post("/auth/user/emailpass", operator);
+          const adminHeaders = { Authorization: `Bearer ${login.data.token}` };
+          const initial = (await api.get(configUrl, { headers: adminHeaders })).data;
+          expect(initial).toEqual({
+            source: "environment",
+            revision: 0,
+            catalog: { [products[0].id]: [a], [products[1].id]: [b], [products[3].id]: [unavailable] },
+          });
+
+          await expect(api.post(configUrl, { catalog: { [products[0].id]: [b] }, revision: 0 },
+            { headers: adminHeaders })).rejects.toMatchObject({ response: { status: 400 } });
+          await expect(api.post(configUrl, { catalog: { [products[2].id]: [accessory] }, revision: 0 },
+            { headers: adminHeaders })).rejects.toMatchObject({ response: { status: 400 } });
+          const saved = (await api.post(configUrl, {
+            catalog: { [products[1].id]: [b] }, revision: 0,
+          }, { headers: adminHeaders })).data;
+          expect(saved).toEqual({ catalog: { [products[1].id]: [b] }, revision: 1, source: "admin" });
+          await expect(api.post(configUrl, { catalog: {}, revision: 0 }, { headers: adminHeaders }))
+            .rejects.toMatchObject({ response: { status: 409 } });
+          expect((await api.get(offerUrl, { headers })).data.offer).toEqual(expect.objectContaining({
+            variant_ids: [b],
+            tiers: [{ minimum: 5, discount_percent: 10 }, { minimum: 10, discount_percent: 20 }],
+          }));
+          await add(a, 6);
+          expect((await getCart()).discount_total).toBe(0);
+          await add(b, 1);
+          expect((await getCart()).discount_total).toBe(10);
+          const disabled = (await api.post(configUrl, { catalog: {}, revision: 1 }, { headers: adminHeaders })).data;
+          expect(disabled).toEqual({ catalog: {}, revision: 2, source: "admin" });
+          expect((await api.get(offerUrl, { headers })).data.offer).toBeNull();
+          // Ordinary checkout refresh sees the new config before any payment quote.
+          await api.post(cart, { additional_data: { filament_price_review: true } }, { headers });
+          expect((await getCart()).discount_total).toBe(0);
+          await createPaymentCollectionForCartWorkflow(container).run({ input: { cart_id: data.id } });
+          // If a quote was created first, the refresh must not modify its amount or sessions.
+          await expect(api.post(cart, { additional_data: { filament_price_review: true } }, { headers }))
+            .rejects.toMatchObject({ response: { status: 409 } });
+
+          const ratesUrl = "/admin/filament-bulk/rates";
+          const initialRates = { five: 10, ten: 20 };
+          const updatedRates = { five: 12.5, ten: 22.5 };
+          await expect(api.get(ratesUrl)).rejects.toMatchObject({ response: { status: 401 } });
+          await expect(api.post(ratesUrl, { rates: updatedRates, expected: initialRates },
+            { headers: customerHeaders })).rejects.toMatchObject({ response: { status: 401 } });
+          expect((await api.get(ratesUrl, { headers: adminHeaders })).data)
+            .toEqual({ rates: initialRates, active: true });
+          await expect(api.post(ratesUrl, { rates: { five: 20, ten: 20 }, expected: initialRates },
+            { headers: adminHeaders })).rejects.toMatchObject({ response: { status: 400 } });
+          expect((await api.get(ratesUrl, { headers: adminHeaders })).data.rates).toEqual(initialRates);
+
+          const attempts = await Promise.allSettled([1, 2].map(() =>
+            api.post(ratesUrl, { rates: updatedRates, expected: initialRates }, { headers: adminHeaders })));
+          expect(attempts.filter(result => result.status === "fulfilled")).toHaveLength(1);
+          const failed = attempts.find(result => result.status === "rejected");
+          expect(failed).toMatchObject({ status: "rejected", reason: { response: { status: 409 } } });
+          // Editing rates is independent of catalogue eligibility and activating the offer.
+          expect((await api.get(ratesUrl, { headers: adminHeaders })).data)
+            .toEqual({ rates: updatedRates, active: true });
+          expect((await api.get(offerUrl, { headers })).data.offer).toBeNull();
+          await api.post(configUrl, { catalog: { [products[1].id]: [b] }, revision: 2 }, { headers: adminHeaders });
+          expect((await api.get(offerUrl, { headers })).data.offer.tiers).toEqual([
+            { minimum: 5, discount_percent: 12.5 }, { minimum: 10, discount_percent: 22.5 },
+          ]);
+          const quoted = (await getCart());
+          const fresh = await api.post("/store/shopping-carts", {
+            region_id: region.id, mix_digest: hash(randomUUID()), transfer_digest: hash(randomUUID()),
+          }, { headers });
+          const freshCart = `/store/carts/${fresh.data.id}`;
+          await api.post(`${freshCart}/line-items-priced`, { variant_id: b, quantity: 5 }, { headers });
+          expect((await api.get(freshCart, { headers, params: { fields: "+discount_total" } })).data.cart.discount_total).toBe(12.5);
+          await api.post(`${freshCart}/line-items-priced`, { variant_id: b, quantity: 5 }, { headers });
+          expect((await api.get(freshCart, { headers, params: { fields: "+discount_total" } })).data.cart.discount_total).toBe(45);
+          expect((await getCart()).total).toBe(quoted.total);
+          await api.post(ratesUrl, { rates: initialRates, expected: updatedRates }, { headers: adminHeaders });
         } finally {
           configKeys.forEach((key, index) => {
             if (previous[index] === undefined) delete process.env[key];

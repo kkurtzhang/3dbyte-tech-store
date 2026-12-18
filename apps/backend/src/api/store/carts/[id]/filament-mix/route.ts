@@ -4,9 +4,9 @@ import { Modules } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 import { randomUUID } from "node:crypto"
 import { addShoppingCartMix } from "../../../../../workflows/add-shopping-cart-mix"
-import { checkOwner, proofDigest } from "../../../../../lib/cart-ownership/authority"
+import { checkOwner, isConfirmedMix, mixSelectionHash, proofDigest } from "../../../../../lib/cart-ownership/authority"
 import { getActiveFilamentTiers } from "../../../../../lib/filament-bulk/offer"
-import { readFilamentBulkConfig } from "../../../../../lib/filament-bulk/pricing"
+import { resolveFilamentBulkConfig } from "../../../../../lib/filament-bulk/config"
 
 export const FilamentMixSchema = z.object({
   operation: z.string().uuid(),
@@ -19,14 +19,6 @@ export const FilamentMixSchema = z.object({
 })
 
 export async function POST(req: MedusaStoreRequest<z.infer<typeof FilamentMixSchema>>, res: MedusaResponse) {
-  const config = readFilamentBulkConfig()
-  if (!config || !await getActiveFilamentTiers(req.scope.resolve<IPromotionModuleService>(Modules.PROMOTION))) return res.status(404).json({ message: "Mix & Match is unavailable." })
-
-  const { items } = req.validatedBody
-  if (items.some(item => !config.variantProducts.has(item.variant_id))) {
-    return res.status(400).json({ message: "One or more rolls are not eligible." })
-  }
-
   const query = req.scope.resolve("query")
   const channels = req.publishable_key_context?.sales_channel_ids ?? []
   const actor = (req as { auth_context?: { actor_id?: string } }).auth_context?.actor_id
@@ -37,6 +29,18 @@ export async function POST(req: MedusaStoreRequest<z.infer<typeof FilamentMixSch
   }
   if (cart.currency_code !== "aud" || cart.completed_at) {
     return res.status(400).json({ message: "Mix & Match is available for open Australian carts." })
+  }
+
+  const { operation, items } = req.validatedBody
+  if (await isConfirmedMix(req.scope, { cart_id: cart.id, operation_id: operation }, mixSelectionHash(items))) {
+    return res.json({ added: true })
+  }
+
+  const config = await resolveFilamentBulkConfig(req.scope)
+  if (!config || !await getActiveFilamentTiers(req.scope.resolve<IPromotionModuleService>(Modules.PROMOTION))) return res.status(404).json({ message: "Mix & Match is unavailable." })
+
+  if (items.some(item => !config.variantProducts.has(item.variant_id))) {
+    return res.status(400).json({ message: "One or more rolls are not eligible." })
   }
 
   const { data: variants } = await query.graph({

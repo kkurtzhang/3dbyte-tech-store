@@ -32,6 +32,9 @@ for app in cms backend; do
       assert.equal(process.versions.node, pinned)
       for (const path of built) assert.ok(fs.statSync(path).size > 0, path)
       if (app === "backend") {
+        const { resolveFilamentBulkConfig } = require("./src/lib/filament-bulk/config.js")
+        assert.equal(typeof resolveFilamentBulkConfig, "function")
+        assert.ok(fs.statSync("./src/modules/filament-bulk-config/migrations/Migration20261218100000.js").size > 0)
         import("file:///opt/packages/shared-utils/src/index.ts").then(({ getPromotionSavingsRows }) => {
           assert.equal(typeof getPromotionSavingsRows, "function")
           console.log("backend image: native loader resolves promotion savings")

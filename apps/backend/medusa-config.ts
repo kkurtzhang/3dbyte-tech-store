@@ -132,6 +132,9 @@ module.exports = defineConfig({
       resolve: "./src/modules/account-coordination",
     },
     {
+      resolve: "./src/modules/filament-bulk-config",
+    },
+    {
       resolve: "./src/modules/product-files",
     },
     {

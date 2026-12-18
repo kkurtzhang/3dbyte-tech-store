@@ -1,7 +1,7 @@
 export const FILAMENT_TIERS = [5, 10] as const
 export const FILAMENT_CODES = { 5: "FILAMENT-MIX-5", 10: "FILAMENT-MIX-10" } as const
 
-type FilamentBulkConfig = { productIds: string[]; variantProducts: Map<string, string> }
+export type FilamentBulkConfig = { productIds: string[]; variantProducts: Map<string, string> }
 
 type PricingLine = {
   quantity?: number | null

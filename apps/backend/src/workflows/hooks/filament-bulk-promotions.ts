@@ -3,10 +3,12 @@ import { Modules } from "@medusajs/framework/utils"
 import { StepResponse } from "@medusajs/framework/workflows-sdk"
 import { updateCartPromotionsWorkflow } from "@medusajs/medusa/core-flows"
 import { getActiveFilamentTiers } from "../../lib/filament-bulk/offer"
-import { buildFilamentPromotionContext, readFilamentBulkConfig } from "../../lib/filament-bulk/pricing"
+import { buildFilamentPromotionContext } from "../../lib/filament-bulk/pricing"
+import { resolveFilamentBulkConfig } from "../../lib/filament-bulk/config"
 
 updateCartPromotionsWorkflow.hooks.setPromotionContext(async ({ cart }, { container }) => {
-  const config = readFilamentBulkConfig()
+  if (cart.currency_code !== "aud") return new StepResponse({ filament_bulk_tier: "none" })
+  const config = await resolveFilamentBulkConfig(container)
   if (!config) return new StepResponse({ filament_bulk_tier: "none" })
 
   const context = buildFilamentPromotionContext(cart, config)

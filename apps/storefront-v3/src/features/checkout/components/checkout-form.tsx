@@ -121,12 +121,14 @@ export function CheckoutForm({ cart }: CheckoutFormProps) {
             })
             return
           }
+          // Re-read the cart after the server's eligibility review before
+          // showing the payment button and its amount.
+          await refreshCart()
           setClientSecret(nextClientSecret)
 
           // Mark delivery step as completed, move to payment
           setCompletedSteps((prev) => [...prev, "delivery"])
           setCurrentStep("payment")
-          await refreshCart()
           window.scrollTo({ top: 0, behavior: 'smooth' })
         } else {
           toast({

@@ -32,6 +32,20 @@ async function renewMix(connection: ReturnType<typeof db>, id: string, digest: s
     .update({ expires_at: connection.raw("least(created_at + interval '2 hours', now() + interval '1 hour')") })
 }
 
+// An already-confirmed retry must remain successful if an admin changes the offer
+// between the first response and the retry. The caller must first check cart authority.
+export function mixSelectionHash(items: Array<{ variant_id: string; quantity: number }>) {
+  return hash(JSON.stringify(items.map(({ variant_id, quantity }) => [variant_id, quantity]).sort()))
+}
+export async function isConfirmedMix(
+  scope: MedusaContainer, key: { cart_id: string; operation_id: string }, selectionHash: string,
+) {
+  const receipt = await db(scope)("shopping_cart_operation").where(key).first()
+  if (!receipt) return false
+  if (receipt.selection_hash !== selectionHash || !receipt.confirmed_at) return deny()
+  return true
+}
+
 // Keep the operation receipt and any bounded extension in one local transaction.
 // The surrounding Medusa workflow remains responsible for cart compensation.
 export async function confirmOperation(scope: MedusaContainer, input: Authority & { operation: string }) {
