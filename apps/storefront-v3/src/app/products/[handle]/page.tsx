@@ -5,6 +5,7 @@ import { loadProductPageData } from "@/features/product/lib/load-product-page-da
 import { Metadata } from "next"
 import type { ProductSourceContext } from "@/features/product/lib/product-detail-content"
 import { getPricingContext } from "@/lib/medusa/regions.server"
+import { getFilamentBulkOffer, getFilamentMixCatalogue } from "@/lib/medusa/filament-bulk"
 
 // Revalidate every hour
 export const revalidate = 3600
@@ -52,7 +53,12 @@ export default async function ProductPage({
   const { handle } = await params
   const { from, fromLabel } = await searchParams
   const pricing = await getPricingContext()
-  const pageData = await loadProductPageData(handle, pricing)
+  const [pageData, offer] = await Promise.all([
+    loadProductPageData(handle, pricing),
+    pricing.currency_code === "aud" && pricing.country_code === "au"
+      ? getFilamentBulkOffer()
+      : Promise.resolve(null),
+  ])
 
   if (!pageData) {
     notFound()
@@ -77,6 +83,11 @@ export default async function ProductPage({
         }
       : null
 
+  const filamentCatalogue = pageData.status === "live" && !pageData.bundleProduct &&
+    offer?.product_ids.includes(pageData.product.id)
+    ? await getFilamentMixCatalogue(pricing, offer)
+    : null
+
   return (
     <ProductTemplate
       product={pageData.product}
@@ -87,6 +98,7 @@ export default async function ProductPage({
       sourceContext={sourceContext}
       productDocuments={pageData.productDocuments}
       readOnly={pageData.status === "cached_read_only"}
+      filamentCatalogue={filamentCatalogue}
     />
   )
 }

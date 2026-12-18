@@ -17,13 +17,16 @@ import {
 
 type WorkflowInput = {
   cart_id: string;
+  lock_owner_id: string;
 };
 
 export const completeCartPreorderWorkflow = createWorkflow(
   "complete-cart-preorder",
   (input: WorkflowInput) => {
+    // Each request must hold its own lock through order creation.
     acquireLockStep({
       key: input.cart_id,
+      ownerId: input.lock_owner_id,
       timeout: 2,
       ttl: 10,
     });
@@ -83,6 +86,7 @@ export const completeCartPreorderWorkflow = createWorkflow(
 
     releaseLockStep({
       key: input.cart_id,
+      ownerId: input.lock_owner_id,
     });
 
     return new WorkflowResponse({

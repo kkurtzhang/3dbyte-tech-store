@@ -10,9 +10,11 @@ import { useSavedItems } from "@/context/saved-items-context";
 import { CartItem } from "./cart-item";
 import { CartNotices } from "./cart-notices";
 import { BundleCartGroup } from "./bundle-cart-group";
+import { FilamentCartProgress } from "@/features/filament/components/filament-cart-progress";
+import type { FilamentBulkOffer } from "@3dbyte-tech-store/shared-types";
 import { CartPromotionForm } from "./cart-promotion-form";
 import { buildCartDisplayGroups, getCartDisplayItemCount } from "../lib/bundle-groups";
-import { resolveCartItemsSubtotalInclTax } from "../lib/cart-totals";
+import { resolveCartPriceBreakdown } from "../lib/cart-totals";
 import { OrderTotalsSummary } from "@/features/order/components/order-totals-summary";
 import {
   Card,
@@ -22,7 +24,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-export function CartTemplate() {
+export function CartTemplate({ filamentOffer }: { filamentOffer?: FilamentBulkOffer | null } = {}) {
   const { cart, isLoading } = useCart();
   const { savedItems } = useSavedItems();
 
@@ -33,16 +35,8 @@ export function CartTemplate() {
   // Assuming USD for now or fallback to first item currency
   const currencyCode = cart?.region?.currency_code || "usd";
 
-  const subtotal = useMemo(() => {
-    return resolveCartItemsSubtotalInclTax(cart, currencyCode);
-  }, [cart, currencyCode]);
-
+  const price = resolveCartPriceBreakdown(cart, currencyCode, { beforeShipping: true });
   const cartDisplayGroups = useMemo(() => buildCartDisplayGroups(cart?.items), [cart?.items]);
-  const discountTotal = cart?.discount_total ?? 0;
-  const orderTotal =
-    typeof cart?.total === "number"
-      ? cart.total
-      : Math.max(0, subtotal - discountTotal);
 
   if (isLoading && !cart) {
     return <CartPageSkeleton />;
@@ -182,6 +176,7 @@ export function CartTemplate() {
           </h1>
         </div>
 
+        {filamentOffer && <FilamentCartProgress cart={cart} offer={filamentOffer} />}
         <div className="rounded-lg border bg-card">
           <div className="divide-y p-1">
             {cartDisplayGroups.map((group) =>
@@ -241,12 +236,13 @@ export function CartTemplate() {
             <CartPromotionForm promotions={cart.promotions} />
             <OrderTotalsSummary
               currencyCode={currencyCode}
-              discountTotal={discountTotal}
+              creditTotal={price.creditTotal}
+              discountRows={price.discountRows}
               shippingLabel="Calculated at checkout"
               shippingTotal={null}
-              subtotal={subtotal}
+              subtotal={price.subtotal}
               taxTotal={cart.tax_total ?? 0}
-              total={orderTotal}
+              total={price.total}
             />
           </CardContent>
           <CardFooter>

@@ -148,6 +148,8 @@ export function CartItem({
                <>
                  <div className="flex items-center rounded-sm border">
                     <button
+                      type="button"
+                      aria-label={`Decrease quantity of ${item.title}${variantTitle ? ` (${variantTitle})` : ""}`}
                       onClick={() => handleUpdateQuantity(item.quantity - 1)}
                       disabled={item.quantity <= 1 || isUpdating}
                       className="p-1 hover:bg-secondary disabled:opacity-50"
@@ -158,6 +160,8 @@ export function CartItem({
                       {isUpdating ? "..." : item.quantity}
                     </span>
                     <button
+                      type="button"
+                      aria-label={`Increase quantity of ${item.title}${variantTitle ? ` (${variantTitle})` : ""}`}
                       onClick={() => handleUpdateQuantity(item.quantity + 1)}
                       disabled={isUpdating}
                       className="p-1 hover:bg-secondary disabled:opacity-50"
@@ -167,7 +171,9 @@ export function CartItem({
                  </div>
 
                  <button
-                    onClick={handleRemove}
+                    type="button"
+                      aria-label={`Remove ${item.title}${variantTitle ? ` (${variantTitle})` : ""}`}
+                      onClick={handleRemove}
                     disabled={isUpdating}
                     className="text-muted-foreground hover:text-destructive transition-colors"
                 >

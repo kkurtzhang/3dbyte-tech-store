@@ -3,7 +3,6 @@
 import { Separator } from "@/components/ui/separator"
 import Image from "next/image"
 import {
-  isCustomerTaxInclusiveCurrency,
   toCustomerPriceAmount,
 } from "@/lib/pricing/customer-pricing"
 import type { MedusaCart } from "@/lib/medusa/cart"
@@ -15,10 +14,7 @@ import type { MedusaCartLineItemWithPreorder } from "@/lib/medusa/types"
 import { useCart } from "@/context/cart-context"
 import { CartLinePrice } from "@/features/cart/components/cart-line-price"
 import { resolveCartLineRegularUnitPrice } from "@/features/cart/lib/cart-line-pricing"
-import {
-  resolveCartItemsSubtotalInclTax,
-  resolveCartShippingInclTax,
-} from "@/features/cart/lib/cart-totals"
+import { resolveCheckoutPricing } from "../lib/checkout-pricing"
 import { OrderTotalsSummary } from "@/features/order/components/order-totals-summary"
 import { useCheckoutSummaryEstimate } from "./checkout-summary-estimate-context"
 
@@ -40,37 +36,9 @@ export function CheckoutSummary({ cart: ssrCart }: CheckoutSummaryProps) {
   const currencyCode = cart.region?.currency_code || "usd"
   const cartDisplayGroups = buildCartDisplayGroups(cart.items)
   const cartAnalysis = analyzeCartContents(cart.items, currencyCode)
-  const hasShippingMethod =
-    Array.isArray(cart.shipping_methods) && cart.shipping_methods.length > 0
-  const hasShippingAddress = Boolean(cart.shipping_address)
-  const shippingTotal =
-    hasShippingMethod && typeof cart.shipping_total === "number"
-      ? resolveCartShippingInclTax(cart)
-      : hasShippingMethod &&
-          (typeof cart.shipping_subtotal === "number" ||
-            typeof cart.shipping_tax_total === "number")
-        ? resolveCartShippingInclTax(cart)
-        : !hasShippingMethod && typeof checkoutSummaryEstimate?.estimatedShippingTotal === "number"
-          ? checkoutSummaryEstimate.estimatedShippingTotal
-          : null
-  const taxAlreadyCalculated =
-    (hasShippingMethod || hasShippingAddress) && typeof cart.tax_total === "number"
-  const baseDisplayedTotal =
-    taxAlreadyCalculated || !isCustomerTaxInclusiveCurrency(currencyCode)
-      ? cart.total || 0
-      : toCustomerPriceAmount(cart.total || 0, currencyCode)
-  const displayedTotal =
-    !hasShippingMethod &&
-    typeof checkoutSummaryEstimate?.estimatedShippingTotal === "number"
-      ? baseDisplayedTotal + checkoutSummaryEstimate.estimatedShippingTotal
-      : baseDisplayedTotal
-  const displayedSubtotal =
-    resolveCartItemsSubtotalInclTax(cart, currencyCode)
-  const taxTotal =
-    (hasShippingMethod || hasShippingAddress) &&
-    typeof cart.tax_total === "number"
-      ? cart.tax_total
-      : null
+  const price = resolveCheckoutPricing(
+    cart, currencyCode, checkoutSummaryEstimate?.estimatedShippingTotal,
+  )
 
   const formatAvailabilityDate = (date: Date) => {
     return new Intl.DateTimeFormat("en-US", {
@@ -195,10 +163,12 @@ export function CheckoutSummary({ cart: ssrCart }: CheckoutSummaryProps) {
 
       <OrderTotalsSummary
         currencyCode={currencyCode}
-        shippingTotal={shippingTotal}
-        subtotal={displayedSubtotal}
-        taxTotal={taxTotal ?? 0}
-        total={displayedTotal}
+        creditTotal={price.creditTotal}
+        discountRows={price.discountRows}
+        shippingTotal={price.shipping}
+        subtotal={price.subtotal}
+        taxTotal={price.taxTotal}
+        total={price.total}
       />
     </div>
   )

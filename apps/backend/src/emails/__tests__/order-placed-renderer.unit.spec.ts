@@ -68,6 +68,32 @@ const order = {
 };
 
 describe("renderOrderPlacedEmail", () => {
+  it("shows the applied bulk discount and exact totals in HTML and plain text", async () => {
+    const rendered = await renderOrderPlacedEmail({
+      order: {
+        ...order,
+        items: [{
+          ...order.items[0],
+          discount_total: 18.475,
+          adjustments: [{ code: "FILAMENT-MIX-5", amount: 18.475, is_tax_inclusive: true }],
+        }],
+        discount_total: 18.475,
+        original_item_total: 184.75,
+        original_shipping_total: 13.88,
+        shipping_total: 13.88,
+        subtotal: 180.155,
+        total: 180.155,
+      },
+      store: { name: "3D Byte Tech Store" },
+    });
+
+    expect(rendered.text).toContain("5-roll bulk discount: -A$18.47");
+    expect(rendered.text).toContain("Subtotal: A$184.75");
+    expect(rendered.text).toContain("Total (AUD): A$180.16");
+    expect(rendered.html).toContain("5-roll bulk discount");
+    expect(rendered.html).toContain("-A$18.47");
+  });
+
   it("keeps the order confirmation clear, reassuring, and actionable", async () => {
     process.env.EMAIL_ASSET_BASE_URL = "https://store.3dbytetech.com.au";
 
@@ -398,4 +424,35 @@ describe("renderOrderPlacedEmail", () => {
       "Track your order: https://store.3dbytetech.com.au/track-order?reference=3DB-1777976810999",
     );
   });
+
+  it("renders different configurations of one bundle as separate receipt groups", async () => {
+    const configuration = (colour: string, quantity: number) =>
+      ["Cleaning Cloth", `${colour} Spool`].map((product_title, index) => ({
+        id: `${colour}-${index}`,
+        product_title,
+        quantity,
+        subtotal: quantity * 20,
+        unit_price: 20,
+        metadata: {
+          bundle_id: "bundle_1",
+          bundle_key: `bundle_1:cloth:microfibre|spool:${colour}`,
+          bundle_title: "Printer Starter Bundle",
+          bundle_quantity: quantity,
+        },
+      }));
+    const rendered = await renderOrderPlacedEmail({
+      order: { ...order, items: [...configuration("Blue", 1), ...configuration("White", 2)] },
+      store: { name: "3D Byte Tech" },
+    });
+    const groups = rendered.text.split("Bundle: Printer Starter Bundle");
+    expect(groups).toHaveLength(3);
+    expect(groups[1]).toContain("Qty: 1");
+    expect(groups[1]).toContain("1 x Blue Spool");
+    expect(groups[1]).not.toContain("White Spool");
+    expect(groups[2]).toContain("Qty: 2");
+    expect(groups[2]).toContain("2 x White Spool");
+    expect(groups[2]).not.toContain("Blue Spool");
+    expect(rendered.html.match(/Printer Starter Bundle/g)).toHaveLength(2);
+  });
+
 });

@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react"
 
 import { CartTemplate } from "../cart-template"
 
+jest.mock("@/app/actions/filament-catalogue", () => ({ loadCartFilamentCatalogue: jest.fn() }))
+
 jest.mock("lucide-react", () =>
   new Proxy(
     {},

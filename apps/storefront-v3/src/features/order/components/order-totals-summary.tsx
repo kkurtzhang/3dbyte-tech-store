@@ -1,11 +1,13 @@
 "use client"
 
+import type { PromotionSavingsRow } from "@3dbyte-tech-store/shared-utils"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 
 type OrderTotalsSummaryProps = {
   currencyCode: string
-  discountTotal?: number
+  creditTotal?: number
+  discountRows: readonly PromotionSavingsRow[]
   shippingLabel?: string
   shippingTotal?: number | null
   subtotal: number
@@ -28,7 +30,8 @@ function normalizeCurrencyCode(currencyCode: string) {
 export function OrderTotalsSummary({
   className,
   currencyCode,
-  discountTotal = 0,
+  creditTotal = 0,
+  discountRows,
   shippingLabel = "Calculated next",
   shippingTotal,
   subtotal,
@@ -37,7 +40,6 @@ export function OrderTotalsSummary({
 }: OrderTotalsSummaryProps) {
   const displayCurrency = normalizeCurrencyCode(currencyCode)
   const hasShippingTotal = typeof shippingTotal === "number"
-  const hasDiscount = discountTotal > 0
 
   return (
     <div className={cn("space-y-4", className)}>
@@ -47,12 +49,18 @@ export function OrderTotalsSummary({
           <span className="font-mono">{formatPrice(subtotal, displayCurrency)}</span>
         </div>
 
-        {hasDiscount ? (
-          <div className="flex items-center justify-between gap-4 text-primary">
-            <span>Discount</span>
+        {discountRows.map(({ key, label, amount }) => (
+          <div key={key} className="flex items-center justify-between gap-4 font-medium text-primary">
+            <span>{label}</span>
             <span className="font-mono">
-              -{formatPrice(discountTotal, displayCurrency)}
+              {formatPrice(-amount, displayCurrency)}
             </span>
+          </div>
+        ))}
+        {creditTotal > 0 ? (
+          <div className="flex items-center justify-between gap-4">
+            <span>Store credit</span>
+            <span className="font-mono">{formatPrice(-creditTotal, displayCurrency)}</span>
           </div>
         ) : null}
 

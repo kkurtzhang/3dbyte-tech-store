@@ -5,12 +5,12 @@ import { revalidatePath } from "next/cache"
 import {
   addLineItems,
   addToCart,
-  createCart,
   deleteLineItem,
   ensureCartPricingContext,
   getCart,
   updateLineItem,
 } from "@/lib/medusa/cart"
+import { createShoppingCart } from "@/lib/medusa/shopping-cart.server"
 import { getPricingContext } from "@/lib/medusa/regions.server"
 import { z } from "zod"
 
@@ -21,6 +21,11 @@ const lineItemSchema = z.object({
   variantId: z.string().trim().min(1),
   quantity: z.number().int().min(1).max(100),
 })
+
+// The browser supplies neither a cart reference nor a pricing region.
+export async function createShoppingCartAction() {
+  return createShoppingCart({ persistRegion: true })
+}
 
 export async function getCartAction(): Promise<MedusaCart | null> {
   const cookieStore = await cookies()
@@ -48,16 +53,14 @@ export async function addToCartAction(variantId: string, quantity: number) {
   let cartId = cookieStore.get(CART_COOKIE)?.value
 
   try {
-    const pricingContext = await getPricingContext()
-
     if (!cartId) {
-      const cart = await createCart(pricingContext.region_id)
+      const cart = await createShoppingCart()
       cartId = cart.id
       cookieStore.set(CART_COOKIE, cartId)
     } else {
       await ensureCartPricingContext({
         cartId,
-        pricingContext,
+        pricingContext: await getPricingContext(),
       })
     }
 
@@ -81,16 +84,14 @@ export async function addMultipleToCartAction(items: { variantId: string; quanti
   let cartId = cookieStore.get(CART_COOKIE)?.value
 
   try {
-    const pricingContext = await getPricingContext()
-
     if (!cartId) {
-      const cart = await createCart(pricingContext.region_id)
+      const cart = await createShoppingCart()
       cartId = cart.id
       cookieStore.set(CART_COOKIE, cartId)
     } else {
       await ensureCartPricingContext({
         cartId,
-        pricingContext,
+        pricingContext: await getPricingContext(),
       })
     }
 

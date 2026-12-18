@@ -24,6 +24,47 @@ Coolify's predefined source commit value and makes `/api/health` report
 For one-app hotfixes, use a scoped redeploy so Coolify does not rebuild every
 service in the compose file.
 
+## Staging filament offers
+
+The eligibility picker in Medusa Admin manages whether individual variants
+count towards automatic mix-and-match offers. The picker also edits the
+5- and 10-roll rates on the existing native Medusa promotion pair; it does
+not activate drafts, change thresholds, or create new promotions. Saving
+eligibility and saving rates are separate actions. Choosing all variants
+means all current variants; new colours or refills are not opted in
+automatically.
+
+1. Deploy the additive backend migration before opening the picker. Verify
+   storefront, Medusa API and worker health before changing eligibility.
+2. Until the first successful save, the picker reads the existing
+   `FILAMENT_BULK_CATALOG` JSON map of product IDs to variant IDs. Verify the
+   imported selection against the current offer. Opening Admin does not
+   change it. Keep this setting during rollout so the prior application
+   image can still be restored.
+3. In **Eligible filaments**, search for a product, choose its eligible
+   variants, and save. A concurrent edit is rejected, not silently
+   overwritten. Saving an empty selection intentionally turns off the
+   filament offer; it does not fall back to the environment. Rate edits
+   require 0 < five-roll rate < ten-roll rate < 100. Enter rates approved
+   for the environment; changing a rate leaves already-started payment
+   quotes alone.
+4. Verify the offer shows only the saved variants. In a new AU cart,
+   exercise 4→5 and 9→10 rolls, then remove a roll. Make sure ordinary
+   Add to Cart and the mix picker agree; verify checkout names only the
+   applied tier. Test only in Stripe Sandbox unless separately approved.
+
+To prepare the native promotion pair in a new staging environment, configure
+`FILAMENT_BULK_5_PERCENT` and `FILAMENT_BULK_10_PERCENT` with agreed test
+percentages and run the backend's `prepare-filament-bulk-promotions` script
+against staging only. The script creates drafts and never overwrites an
+existing pair. Do not reuse preview product IDs or treat Sandbox percentages
+as approved public pricing.
+
+Rolling back the app to an older image reverts eligibility sourcing to the
+environment map. It does not delete the saved selection; reapplying the new
+image restores the saved selection. Avoid deleting the table or restoring
+the database solely to roll back this application change.
+
 ## Assistant Evaluation Readiness
 
 Every live assistant evaluation first checks storefront release identity, backend

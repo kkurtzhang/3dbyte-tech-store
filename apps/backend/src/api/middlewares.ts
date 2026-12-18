@@ -16,6 +16,10 @@ import { createFindParams } from "@medusajs/medusa/api/utils/validators";
 import { storeAddressAutocompleteMiddlewares } from "./store/addresses/autocomplete/middlewares";
 import { storeLocalityAutocompleteMiddlewares } from "./store/localities/autocomplete/middlewares";
 import { UpsertPreorderVariantSchema } from "./admin/variants/[id]/preorders/route";
+import { NewShoppingCart } from "./store/shopping-carts/route";
+import { FilamentMixSchema } from "./store/carts/[id]/filament-mix/route";
+import { SaveFilamentSelectionSchema } from "../lib/filament-bulk/config";
+import { SaveFilamentRatesSchema } from "../lib/filament-bulk/rates";
 import { AddPricedLineItemSchema } from "./store/carts/[id]/line-items-priced/route";
 import { PostAdminCreateBundledProduct } from "./admin/bundled-products/validators";
 import {
@@ -61,6 +65,34 @@ export const GetBrandsSchema = createFindParams();
 
 export default defineMiddlewares({
   routes: [
+    {
+      matcher: "/admin/filament-bulk/config",
+      methods: ["GET"],
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      matcher: "/admin/filament-bulk/config",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "96kb" },
+      middlewares: [
+        authenticate("user", ["session", "bearer"]),
+        validateAndTransformBody(SaveFilamentSelectionSchema),
+      ],
+    },
+    {
+      matcher: "/admin/filament-bulk/rates",
+      methods: ["GET"],
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      matcher: "/admin/filament-bulk/rates",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "1kb" },
+      middlewares: [
+        authenticate("user", ["session", "bearer"]),
+        validateAndTransformBody(SaveFilamentRatesSchema),
+      ],
+    },
     {
       matcher: "/admin/products/:id/knowledge-reference-preview",
       methods: ["GET"],
@@ -227,6 +259,22 @@ export default defineMiddlewares({
       matcher: "/store/carts/:id/line-items-priced",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AddPricedLineItemSchema)],
+    },
+    {
+      matcher: "/store/shopping-carts",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(NewShoppingCart),
+      ],
+    },
+    {
+      matcher: "/store/carts/:id/filament-mix",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(FilamentMixSchema),
+      ],
     },
     ...storeAddressAutocompleteMiddlewares,
     ...storeLocalityAutocompleteMiddlewares,

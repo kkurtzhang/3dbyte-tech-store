@@ -48,6 +48,9 @@ describe("medusa cart helpers", () => {
     expect(sdk.store.cart.retrieve).toHaveBeenCalledWith("cart_1", {
       fields: expect.stringContaining("+shipping_subtotal"),
     })
+    expect(sdk.store.cart.retrieve).toHaveBeenCalledWith("cart_1", {
+      fields: expect.stringContaining("+items.adjustments.code,+items.adjustments.amount"),
+    })
   })
 
   it("creates carts with the selected Medusa region", async () => {

@@ -1,6 +1,7 @@
 "use server"
 
 import { cookies } from "next/headers"
+import { paymentProof } from "@/features/checkout/stripe-return-proof"
 import {
   updateCart,
   addShippingMethod,
@@ -10,6 +11,7 @@ import {
   getShippingOptions,
   calculateShippingOption,
 } from "@/lib/medusa/cart"
+import { getFilamentBulkOffer } from "@/lib/medusa/filament-bulk"
 import { getLiveShippingRates, type ShippingRate } from "@/lib/medusa/shipping"
 import {
   getOrderAccessCookieOptions,
@@ -224,8 +226,18 @@ export async function initPaymentSessionAction() {
   if (!cartId) return { success: false, error: "No cart found" }
 
   try {
-    // We need the full cart object to pass to initiatePaymentSession
-    const cart = await getCart(cartId)
+    let cart = await getCart(cartId)
+    if ((cart.currency_code ?? cart.region?.currency_code) === "aud" && !cart.payment_collection?.id) {
+      const hadBulkDiscount = cart.promotions?.some(({ code }) =>
+        code === "FILAMENT-MIX-5" || code === "FILAMENT-MIX-10",
+      )
+      const offer = hadBulkDiscount ? null : await getFilamentBulkOffer()
+      if (hadBulkDiscount || cart.items?.some(item => item.variant_id && offer?.variant_ids.includes(item.variant_id))) {
+        // Native cart refresh preserves other promo codes and re-runs the
+        // current eligibility before Stripe reads the quoted amount.
+        cart = await updateCart({ cartId, data: { additional_data: { filament_price_review: true } } })
+      }
+    }
 
     // Initialize payment session for Stripe
     // In Medusa v2, we initiate a session for a specific provider
@@ -239,6 +251,12 @@ export async function initPaymentSessionAction() {
     const paymentCollection =
       paymentCollectionResponse?.payment_collection ?? paymentCollectionResponse
 
+    // Only a session created for this browser's cart may resume after a redirect.
+    try {
+      cookieStore.set(paymentProof(cartId, paymentCollection))
+    } catch {
+      return { success: false, error: "Unable to verify the payment session. Please contact support." }
+    }
     return { success: true, paymentCollection }
   } catch (error: unknown) {
     return { success: false, error: getPaymentSetupErrorMessage(error) }
@@ -368,6 +386,7 @@ export async function completeCartAction() {
       ...getOrderAccessCookieOptions(),
     })
     cookieStore.delete(CART_COOKIE)
+    cookieStore.delete("_3db_shopping_cart")
     return { success: true, order }
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to complete order"

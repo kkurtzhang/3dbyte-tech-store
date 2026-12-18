@@ -15,11 +15,12 @@ import {
 } from "@/components/ui/sheet"
 import { Separator } from "@/components/ui/separator"
 import { useCart } from "@/context/cart-context"
+import { FilamentCartOffer } from "@/features/filament/components/filament-cart-offer"
 import { getCompactCartNoticeLines } from "./cart-notices"
 import { CartItem } from "./cart-item"
 import { BundleCartGroup } from "./bundle-cart-group"
 import { buildCartDisplayGroups, getCartDisplayItemCount } from "../lib/bundle-groups"
-import { resolveCartItemsSubtotalInclTax } from "../lib/cart-totals"
+import { resolveCartPriceBreakdown } from "../lib/cart-totals"
 
 export function CartSheet() {
   const { cart, isLoading } = useCart()
@@ -34,9 +35,7 @@ export function CartSheet() {
   // Assuming USD for now or fallback to first item currency
   const currencyCode = cart?.region?.currency_code || "usd"
 
-  const subtotal = useMemo(() => {
-    return resolveCartItemsSubtotalInclTax(cart, currencyCode)
-  }, [cart, currencyCode])
+  const price = resolveCartPriceBreakdown(cart, currencyCode, { beforeShipping: true })
 
   const formatPrice = (amount: number, currency: string) => {
     return new Intl.NumberFormat("en-US", {
@@ -82,6 +81,7 @@ export function CartSheet() {
         <Separator className="my-4" />
 
         <div className="flex-1 overflow-y-auto pr-6">
+          {cart && (cart.items?.length ?? 0) > 0 && <FilamentCartOffer cart={cart} enabled={open} />}
           {isLoading && !cart ? (
              <div className="flex h-full items-center justify-center text-sm text-muted-foreground font-mono">
                 Loading cart...
@@ -115,9 +115,27 @@ export function CartSheet() {
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">Subtotal</span>
               <span className="font-mono font-bold">
-                 {formatPrice(subtotal, currencyCode)}
+                 {formatPrice(price.subtotal, currencyCode)}
               </span>
             </div>
+            {price.discountRows.map(({ key, label, amount }) => (
+              <div key={key} className="flex items-center justify-between gap-2 text-sm font-medium text-primary">
+                <span>{label}</span>
+                <span className="font-mono">{formatPrice(-amount, currencyCode)}</span>
+              </div>
+            ))}
+            {price.creditTotal > 0 ? (
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span>Store credit</span>
+                <span className="font-mono">{formatPrice(-price.creditTotal, currencyCode)}</span>
+              </div>
+            ) : null}
+            {price.discountRows.length > 0 || price.creditTotal > 0 ? (
+              <div className="flex items-center justify-between gap-2 text-sm font-semibold">
+                <span>Total before shipping</span>
+                <span className="font-mono">{formatPrice(price.total, currencyCode)}</span>
+              </div>
+            ) : null}
             {compactNoticeLines.map((line) => (
               <p key={line} className="text-xs text-muted-foreground">
                 {line}

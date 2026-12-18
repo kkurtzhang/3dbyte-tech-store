@@ -1,3 +1,5 @@
+import { getPromotionSavingsRows } from "@3dbyte-tech-store/shared-utils";
+
 import type {
   EmailRawAmount,
   OrderPlacedEmailItem,
@@ -233,6 +235,38 @@ export const getOrderDiscountTotal = (
   order: OrderPlacedEmailOrder,
 ): number => getValidAmount(order.discount_total) ?? 0;
 
+export function getOrderPlacedSummaryPricing(order: OrderPlacedEmailOrder) {
+  const discountTotal = getOrderDiscountTotal(order);
+  const creditTotal = getValidAmount(order.credit_line_total) ?? 0;
+  const chargedShipping = getOrderShippingTotal(order);
+  const regularShipping = getValidAmount(order.original_shipping_total);
+  const shipping = regularShipping !== null
+    ? Math.max(regularShipping, chargedShipping ?? 0)
+    : chargedShipping;
+  const total = getOrderTotal(order);
+  const subtotal = discountTotal > 0 || creditTotal > 0
+    ? (getValidAmount(order.original_item_total) ??
+      (typeof total === "number" && typeof shipping === "number"
+        ? Math.max(0, total - shipping + discountTotal + creditTotal)
+        : getCustomerSummarySubtotal(order)))
+    : getCustomerSummarySubtotal(order);
+  return {
+    subtotal,
+    shipping,
+    total,
+    creditTotal,
+    discountRows: getPromotionSavingsRows({
+      currencyCode: order.currency_code,
+      discountTotal,
+      subtotal: subtotal ?? undefined,
+      shipping,
+      total: total ?? undefined,
+      creditTotal,
+      items: order.items,
+    }),
+  };
+}
+
 export const getItemTitle = (item: OrderPlacedEmailItem): string =>
   item.product_title || item.title || "Product";
 
@@ -335,10 +369,10 @@ const getPositiveNumber = (value: unknown): number | null => {
 const getBundleMetadata = (item: OrderPlacedEmailItem) => {
   const metadata = item.metadata;
   const bundleId =
-    typeof metadata?.bundle_id === "string"
-      ? metadata.bundle_id
-      : typeof metadata?.bundle_key === "string"
-        ? metadata.bundle_key
+    typeof metadata?.bundle_key === "string" && metadata.bundle_key
+      ? metadata.bundle_key
+      : typeof metadata?.bundle_id === "string" && metadata.bundle_id
+        ? metadata.bundle_id
         : null;
 
   if (!bundleId) {

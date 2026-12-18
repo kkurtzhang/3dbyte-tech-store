@@ -48,20 +48,26 @@ const inferPublicMedusaBaseUrl = (location?: BrowserLocation) => {
 
 export function resolveMedusaBaseUrl({
   isServer = typeof window === "undefined",
-  env = process.env,
+  env,
   location,
 }: ResolveMedusaBaseUrlOptions = {}) {
+  // Next.js only embeds direct public environment references in browser code.
+  // Keep private/runtime values in the server branch.
+  const resolvedEnv = env ?? (isServer ? process.env : {
+    NEXT_PUBLIC_MEDUSA_BACKEND_URL: process.env.NEXT_PUBLIC_MEDUSA_BACKEND_URL,
+  })
+
   if (isServer) {
     return stripTrailingSlash(
-      env.MEDUSA_SERVER_BACKEND_URL ||
-        env.MEDUSA_BACKEND_URL ||
-        env.NEXT_PUBLIC_MEDUSA_BACKEND_URL ||
+      resolvedEnv.MEDUSA_SERVER_BACKEND_URL ||
+        resolvedEnv.MEDUSA_BACKEND_URL ||
+        resolvedEnv.NEXT_PUBLIC_MEDUSA_BACKEND_URL ||
         DEFAULT_MEDUSA_BACKEND_URL
     )
   }
 
   return stripTrailingSlash(
-    env.NEXT_PUBLIC_MEDUSA_BACKEND_URL ||
+    resolvedEnv.NEXT_PUBLIC_MEDUSA_BACKEND_URL ||
       inferPublicMedusaBaseUrl(getBrowserLocation(location))
   )
 }

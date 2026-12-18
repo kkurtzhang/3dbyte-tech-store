@@ -11,6 +11,8 @@ import { ListingPagination } from "@/components/layout/listing-pagination"
 import { CategoryFilters } from "@/components/filters/category-filters"
 import { parseDynamicOptionParams } from "@/lib/utils/search-params"
 import { getPricingContext } from "@/lib/medusa/regions.server"
+import { getFilamentMixCatalogue } from "@/lib/medusa/filament-bulk"
+import { FilamentOfferPanel } from "@/features/filament/components/filament-offer-panel"
 
 // Force dynamic rendering to prevent caching
 export const dynamic = "force-dynamic"
@@ -98,30 +100,39 @@ export default async function CategoryPage({
   const options = parseDynamicOptionParams(search)
 
   // Search products using Meilisearch with category and additional filters
-  const result = await searchProducts({
-    page,
-    limit,
-    sort,
-    pricing,
-    filters: {
-      categoryIds: [categoryData.id],
-      brandIds: brandIds.length > 0 ? brandIds : undefined,
-      collectionIds: collectionIds.length > 0 ? collectionIds : undefined,
-      onSale: search.onSale === "true" ? true : undefined,
-      inStock: search.inStock === "true" ? true : undefined,
-      minPrice,
-      maxPrice,
-      options: Object.keys(options).length > 0 ? options : undefined,
-    },
-  })
+  const categoryHandle = category.category.join("/")
+  const isFilamentCategory = categoryHandle === "filament"
+  const [result, filamentCatalogue] = await Promise.all([
+    searchProducts({
+      page,
+      limit,
+      sort,
+      pricing,
+      filters: {
+        categoryIds: [categoryData.id],
+        brandIds: brandIds.length > 0 ? brandIds : undefined,
+        collectionIds: collectionIds.length > 0 ? collectionIds : undefined,
+        onSale: search.onSale === "true" ? true : undefined,
+        inStock: search.inStock === "true" ? true : undefined,
+        minPrice,
+        maxPrice,
+        options: Object.keys(options).length > 0 ? options : undefined,
+      },
+    }),
+    isFilamentCategory ? getFilamentMixCatalogue(pricing) : Promise.resolve(null),
+  ])
+  const filamentOfferPanel = filamentCatalogue
+    ? <FilamentOfferPanel catalogue={filamentCatalogue} context="category" />
+    : null
+  const eligibleProductIds = filamentCatalogue?.groups
+    .filter(group => group.options.some(option => option.max > 0))
+    .map(group => group.id)
 
   // Format category name from handle
   const categoryName = category.category
     .map((segment) => segment.replace(/-/g, " "))
     .join(" / ")
     .replace(/\b\w/g, (l) => l.toUpperCase())
-
-  const categoryHandle = category.category.join("/")
 
   // Handle error state
   if (result.error) {
@@ -141,6 +152,7 @@ export default async function CategoryPage({
         }
         sidebar={null}
       >
+        {filamentOfferPanel}
         <ShopErrorState />
       </ListingLayout>
     )
@@ -170,6 +182,7 @@ export default async function CategoryPage({
           />
         }
       >
+        {filamentOfferPanel}
         <ShopEmptyState hasActiveFilters={true} />
       </ListingLayout>
     )
@@ -217,7 +230,8 @@ export default async function CategoryPage({
       }
     >
       <div className="space-y-8">
-        <ProductGrid products={productsForGrid} />
+        {filamentOfferPanel}
+        <ProductGrid products={productsForGrid} filamentMixProductIds={eligibleProductIds} />
 
         <ListingPagination
           buildHref={(pageNumber) =>

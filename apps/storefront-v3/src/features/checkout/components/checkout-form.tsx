@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button"
 import { AddressStep } from "./address-step"
 import { DeliveryStep } from "./delivery-step"
 import { PaymentStep } from "./payment-step"
+import { resolveCheckoutPricing } from "../lib/checkout-pricing"
+import { formatCustomerPrice } from "@/lib/pricing/customer-pricing"
 import { CheckoutSummary } from "./checkout-summary"
 import { CheckoutStepper, type CheckoutStepId } from "./checkout-stepper"
 import { StripeWrapper } from "./stripe-wrapper"
@@ -119,12 +121,14 @@ export function CheckoutForm({ cart }: CheckoutFormProps) {
             })
             return
           }
+          // Re-read the cart after the server's eligibility review before
+          // showing the payment button and its amount.
+          await refreshCart()
           setClientSecret(nextClientSecret)
 
           // Mark delivery step as completed, move to payment
           setCompletedSteps((prev) => [...prev, "delivery"])
           setCurrentStep("payment")
-          await refreshCart()
           window.scrollTo({ top: 0, behavior: 'smooth' })
         } else {
           toast({
@@ -198,6 +202,12 @@ export function CheckoutForm({ cart }: CheckoutFormProps) {
     }
   }
 
+  const summaryCart = liveCart ?? cart
+  const summaryCurrency = summaryCart.region?.currency_code ?? "aud"
+  const { bulkSavings } = resolveCheckoutPricing(
+    summaryCart, summaryCurrency, checkoutSummaryEstimate?.estimatedShippingTotal,
+  )
+
   return (
     <div className="space-y-8">
       {/* Checkout Progress Stepper */}
@@ -206,6 +216,20 @@ export function CheckoutForm({ cart }: CheckoutFormProps) {
         onStepClick={handleStepClick}
         completedSteps={completedSteps}
       />
+
+      <details className="rounded-lg border bg-muted/20 lg:hidden">
+        <summary className="cursor-pointer px-4 py-3 font-medium">
+          Review order summary
+          {bulkSavings > 0 ? (
+            <span className="ml-2 inline-block text-sm font-semibold text-primary">
+              You saved {formatCustomerPrice(bulkSavings, summaryCurrency)}
+            </span>
+          ) : null}
+        </summary>
+        <div className="border-t p-3">
+          <CheckoutSummary cart={summaryCart} />
+        </div>
+      </details>
 
       {/* Step Content */}
       <div className="rounded-lg border bg-card p-6 md:p-8 shadow-sm">
@@ -228,14 +252,6 @@ export function CheckoutForm({ cart }: CheckoutFormProps) {
 
         {currentStep === "payment" && (
           <div className="space-y-6">
-            <details className="rounded-lg border bg-muted/20 lg:hidden">
-              <summary className="cursor-pointer px-4 py-3 font-medium">
-                Review order summary
-              </summary>
-              <div className="border-t p-3">
-                <CheckoutSummary cart={liveCart ?? cart} />
-              </div>
-            </details>
             {clientSecret ? (
               <StripeWrapper clientSecret={clientSecret}>
                 <PaymentStep

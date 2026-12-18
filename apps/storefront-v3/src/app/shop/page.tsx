@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { searchProducts } from "@/lib/search/products";
 
 // Force dynamic rendering to prevent caching
@@ -20,6 +21,8 @@ import {
 import { buildShopUrl, type ShopQueryParams } from "@/lib/utils/url";
 import { ShopFilters } from "@/components/filters";
 import { getPricingContext } from "@/lib/medusa/regions.server";
+import { getFilamentBulkOffer, getFilamentMixCatalogue } from "@/lib/medusa/filament-bulk";
+import { FILAMENT_CATEGORY_PATH } from "@/features/filament/lib/mix-catalogue";
 
 interface ShopPageProps {
   searchParams: Promise<{
@@ -88,6 +91,15 @@ function buildPaginationUrl(
 
 export default async function ShopPage({ searchParams }: ShopPageProps) {
   const params = await searchParams;
+  // Legacy storefront links used the category label rather than a Medusa category ID.
+  if (params.category === "Filament") {
+    const nextParams = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (key !== "category" && typeof value === "string") nextParams.set(key, value);
+    }
+    const query = nextParams.toString();
+    redirect(query ? `${FILAMENT_CATEGORY_PATH}?${query}` : FILAMENT_CATEGORY_PATH);
+  }
 
   const page = Number(params.page) || 1;
   const limit = 20;
@@ -112,24 +124,29 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
   const options = parseDynamicOptionParams(params);
 
   // Fetch products from Meilisearch
-  const result = await searchProducts({
-    query: params.q,
-    page,
-    limit,
-    sort,
-    pricing,
-    filters: {
-      categoryIds: categoryIds.length > 0 ? categoryIds : undefined,
-      brandIds: brandIds.length > 0 ? brandIds : undefined,
-      collectionIds: collectionIds.length > 0 ? collectionIds : undefined,
-      isBundle: params.bundle === "true" ? true : undefined,
-      onSale: params.onSale === "true" ? true : undefined,
-      inStock: effectiveInStock ? true : undefined,
-      minPrice,
-      maxPrice,
-      options: Object.keys(options).length > 0 ? options : undefined,
-    },
-  });
+  const [result, filamentOffer] = await Promise.all([
+    searchProducts({
+      query: params.q,
+      page,
+      limit,
+      sort,
+      pricing,
+      filters: {
+        categoryIds: categoryIds.length > 0 ? categoryIds : undefined,
+        brandIds: brandIds.length > 0 ? brandIds : undefined,
+        collectionIds: collectionIds.length > 0 ? collectionIds : undefined,
+        isBundle: params.bundle === "true" ? true : undefined,
+        onSale: params.onSale === "true" ? true : undefined,
+        inStock: effectiveInStock ? true : undefined,
+        minPrice,
+        maxPrice,
+        options: Object.keys(options).length > 0 ? options : undefined,
+      },
+    }),
+    pricing.currency_code === "aud" && pricing.country_code === "au"
+      ? getFilamentBulkOffer()
+      : Promise.resolve(null),
+  ]);
 
   // Handle error state
   if (result.error) {
@@ -176,6 +193,14 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
       </ListingLayout>
     );
   }
+
+  const allowed = new Set(filamentOffer?.product_ids);
+  const eligibleProducts = result.products.some(product => allowed.has(product.id))
+    ? await getFilamentMixCatalogue(pricing, filamentOffer)
+    : null;
+  const filamentMixProductIds = eligibleProducts?.groups
+    .filter(group => group.options.some(option => option.max > 0))
+    .map(group => group.id);
 
   // Transform products for ProductGrid compatibility
   // Note: Meilisearch returns prices in dollars, ProductGrid uses them directly
@@ -225,6 +250,7 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
           products={productsForGrid}
           sourceHref="/shop"
           sourceLabel="Shop"
+          filamentMixProductIds={filamentMixProductIds}
         />
 
         <ListingPagination

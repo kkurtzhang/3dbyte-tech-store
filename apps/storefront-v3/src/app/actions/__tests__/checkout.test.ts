@@ -2,6 +2,7 @@ const mockCookies = jest.fn()
 const mockRevalidatePath = jest.fn()
 const mockUpdateCart = jest.fn()
 const mockGetCart = jest.fn()
+const mockGetFilamentBulkOffer = jest.fn()
 const mockInitiatePaymentSession = jest.fn()
 const mockGetShippingOptions = jest.fn()
 const mockGetLiveShippingRates = jest.fn()
@@ -29,6 +30,10 @@ jest.mock("@/lib/medusa/cart", () => ({
     mockCalculateShippingOption(...args)
 }))
 
+jest.mock("@/lib/medusa/filament-bulk", () => ({
+  getFilamentBulkOffer: () => mockGetFilamentBulkOffer(),
+}))
+
 jest.mock("@/lib/medusa/shipping", () => ({
   getLiveShippingRates: (...args: unknown[]) => mockGetLiveShippingRates(...args)
 }))
@@ -52,6 +57,7 @@ describe("checkout actions", () => {
     jest.clearAllMocks()
     mockCookies.mockResolvedValue(cookieStore)
     mockGetCart.mockResolvedValue({ id: "cart_123" })
+    mockGetFilamentBulkOffer.mockResolvedValue(null)
     mockUpdateCart.mockResolvedValue({ id: "cart_123" })
     mockGetLiveShippingRates.mockResolvedValue({ rates: [] })
     mockCalculateShippingOption.mockResolvedValue(9.95)
@@ -63,7 +69,7 @@ describe("checkout actions", () => {
         payment_sessions: [
           {
             provider_id: "pp_stripe_stripe",
-            data: { client_secret: "pi_secret" }
+            data: { id: "pi_assigned", client_secret: "pi_assigned_secret_mock" }
           }
         ]
       }
@@ -95,7 +101,7 @@ describe("checkout actions", () => {
         payment_sessions: [
           expect.objectContaining({
             provider_id: "pp_stripe_stripe",
-            data: { client_secret: "pi_secret" },
+            data: { id: "pi_assigned", client_secret: "pi_assigned_secret_mock" },
           }),
         ],
       },
@@ -108,6 +114,49 @@ describe("checkout actions", () => {
       },
       providerId: "pp_stripe_stripe"
     })
+  })
+
+  it("reprices the affected AU cart before Stripe reads the new quote", async () => {
+    mockGetCart.mockResolvedValue({
+      id: "cart_123", currency_code: "aud", total: 100,
+      items: [{ variant_id: "variant_filament" }],
+    })
+    mockGetFilamentBulkOffer.mockResolvedValue({ variant_ids: ["variant_filament"] })
+    const newCart = { id: "cart_123", currency_code: "aud", total: 90 }
+    mockUpdateCart.mockResolvedValue(newCart)
+
+    await expect(initPaymentSessionAction()).resolves.toMatchObject({ success: true })
+    expect(mockUpdateCart).toHaveBeenCalledWith({
+      cartId: "cart_123", data: { additional_data: { filament_price_review: true } },
+    })
+    expect(mockInitiatePaymentSession).toHaveBeenCalledWith(expect.objectContaining({ cart: newCart }))
+  })
+
+  it("refreshes an old automatic offer even when the current catalogue is empty", async () => {
+    mockGetCart.mockResolvedValue({
+      id: "cart_123", currency_code: "aud", promotions: [{ code: "FILAMENT-MIX-5" }],
+    })
+    await initPaymentSessionAction()
+    expect(mockUpdateCart).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not reprice a cart that already has a payment collection", async () => {
+    mockGetCart.mockResolvedValue({
+      id: "cart_123", currency_code: "aud", promotions: [{ code: "FILAMENT-MIX-5" }],
+      payment_collection: { id: "pay_col_existing" },
+    })
+    await initPaymentSessionAction()
+    expect(mockGetFilamentBulkOffer).not.toHaveBeenCalled()
+    expect(mockUpdateCart).not.toHaveBeenCalled()
+  })
+
+  it("does not start payment if creating the fresh quote conflicts", async () => {
+    mockGetCart.mockResolvedValue({
+      id: "cart_123", currency_code: "aud", promotions: [{ code: "FILAMENT-MIX-5" }],
+    })
+    mockUpdateCart.mockRejectedValueOnce(new Error("Checkout pricing was already prepared."))
+    await expect(initPaymentSessionAction()).resolves.toMatchObject({ success: false })
+    expect(mockInitiatePaymentSession).not.toHaveBeenCalled()
   })
 
   it("returns a support-safe payment setup error for Stripe key permission failures", async () => {

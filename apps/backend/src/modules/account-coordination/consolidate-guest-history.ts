@@ -38,13 +38,6 @@ type OrderRecord = {
   metadata?: Record<string, unknown> | null;
 };
 
-type CartRecord = {
-  id: string;
-  email?: string | null;
-  customer_id?: string | null;
-  completed_at?: Date | string | null;
-};
-
 type SupportTicketRecord = {
   id: string;
   customer_email?: string | null;
@@ -228,12 +221,6 @@ export async function consolidateGuestHistory({
     filters: { email },
   });
   const orders = orderData as OrderRecord[];
-  const { data: cartData } = await query.graph({
-    entity: "cart",
-    fields: ["id", "email", "customer_id", "completed_at"],
-    filters: { email },
-  });
-  const carts = cartData as CartRecord[];
   const supportTicketModule = container.resolve<{
     listSupportTickets: (
       filters: Record<string, unknown>,
@@ -285,12 +272,6 @@ export async function consolidateGuestHistory({
 
     return true;
   });
-  const eligibleCarts = carts.filter(
-    (cart) =>
-      !cart.completed_at &&
-      !cart.customer_id &&
-      normalizeCustomerEmail(cart.email || "") === email,
-  );
   const eligibleTickets = tickets.filter(
     (ticket) =>
       !ticket.customer_id &&
@@ -318,7 +299,8 @@ export async function consolidateGuestHistory({
     canonicalCustomer: customer,
     guestCustomers,
     orders,
-    carts,
+    // An open cart is not history. Email is never proof of cart ownership.
+    carts: [],
     tickets,
     pendingOrderIds,
   });
@@ -343,7 +325,6 @@ export async function consolidateGuestHistory({
 
   const hasActionableChanges =
     eligibleOrders.length > 0 ||
-    eligibleCarts.length > 0 ||
     eligibleTickets.length > 0 ||
     profileFieldsFilled.length > 0 ||
     guestCustomersToMark.length > 0;
@@ -400,16 +381,6 @@ export async function consolidateGuestHistory({
         });
       }
 
-      const cartModule = container.resolve<{
-        updateCarts: (input: Record<string, unknown>) => Promise<unknown>;
-      }>(Modules.CART);
-      for (const cart of eligibleCarts) {
-        await cartModule.updateCarts({
-          id: cart.id,
-          customer_id: customerId,
-          email,
-        });
-      }
       for (const ticket of eligibleTickets) {
         await supportTicketModule.updateSupportTickets({
           id: ticket.id,
@@ -468,7 +439,7 @@ export async function consolidateGuestHistory({
       status: "completed",
       run_id: run.id,
       transferred_order_ids: eligibleOrders.map((order) => order.id),
-      attached_cart_ids: eligibleCarts.map((cart) => cart.id),
+      attached_cart_ids: [],
       attached_support_ticket_ids: eligibleTickets.map((ticket) => ticket.id),
       skipped_items: skippedItems,
       profile_fields_filled: profileFieldsFilled,
