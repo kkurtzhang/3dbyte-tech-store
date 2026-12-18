@@ -3,6 +3,7 @@ import { CartProvider, useCart } from "../cart-context"
 import * as cartApi from "@/lib/medusa/cart"
 import { addFilamentMixAction } from "@/app/actions/filament-mix"
 import { createShoppingCartAction } from "@/app/actions/cart"
+import { reviewCartAction } from "@/app/actions/review-cart"
 import { getPricingContextAction } from "@/app/actions/regions"
 import type { StoreCart } from "@medusajs/types"
 
@@ -23,6 +24,9 @@ jest.mock("@/app/actions/filament-mix", () => ({
 }))
 
 jest.mock("@/app/actions/cart", () => ({ createShoppingCartAction: jest.fn() }))
+
+// The browser calls a server action here, not the Medusa SDK directly.
+jest.mock("@/app/actions/review-cart", () => ({ reviewCartAction: jest.fn() }))
 
 jest.mock("@/app/actions/regions", () => ({
   getPricingContextAction: jest.fn(),
@@ -90,6 +94,15 @@ describe("CartProvider", () => {
     ;(cartApi.ensureCartPricingContext as jest.Mock).mockImplementation(
       ({ cart }) => Promise.resolve(cart)
     )
+  })
+
+  it("loads the preview cart through the review server action, not the normal cart API", async () => {
+    jest.mocked(reviewCartAction).mockResolvedValueOnce(createMockCart({ id: "cart_review" }))
+    render(<CartProvider reviewMode><TestComponent /></CartProvider>)
+
+    await waitFor(() => expect(screen.getByTestId("cart-id")).toHaveTextContent("cart_review"))
+    expect(reviewCartAction).toHaveBeenCalledWith({ op: "read" })
+    expect(cartApi.getCart).not.toHaveBeenCalled()
   })
 
   describe("initialization", () => {

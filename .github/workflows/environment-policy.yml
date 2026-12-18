@@ -148,7 +148,6 @@ jobs:
           grep -Fq 'ADDRESS_MANUAL_REINDEX_ENABLED: "${ADDRESS_MANUAL_REINDEX_ENABLED:-false}"' docker-compose.yml
           grep -Fq 'MAILDEV_ENABLED: "${MAILDEV_ENABLED:-false}"' docker-compose.yml
           grep -Fq 'APP_ENV: "${APP_ENV:-production}"' docker-compose.yml
-          grep -Fq 'STRAPI_RESEND_API_KEY: "${STRAPI_RESEND_API_KEY:?Set STRAPI_RESEND_API_KEY}"' docker-compose.yml
           grep -Fq 'MEILISEARCH_HOST: "${MEILISEARCH_HOST:?Set MEILISEARCH_HOST}"' docker-compose.yml
           grep -Fq 'MEILISEARCH_BACKEND_API_KEY: "${MEILISEARCH_BACKEND_API_KEY:?Set MEILISEARCH_BACKEND_API_KEY}"' docker-compose.yml
           grep -Fq 'MEILISEARCH_CMS_API_KEY: "${MEILISEARCH_CMS_API_KEY:?Set MEILISEARCH_CMS_API_KEY}"' docker-compose.yml
@@ -167,6 +166,13 @@ jobs:
           ! grep -q -- '- local-search' docker-compose.yml
           ! grep -q 'getmeili/meilisearch' docker-compose.yml
           ! grep -q '^networks:' docker-compose.yml
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version-file: .node-version
+
+      - name: Verify CMS mail policy by deployment mode
+        run: node --experimental-strip-types .github/scripts/verify-cms-mail-policy.mjs
 
       - name: Verify shared Meilisearch owner
         run: |
