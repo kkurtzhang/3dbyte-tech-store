@@ -16,8 +16,17 @@ export async function createCart(regionId: string): Promise<MedusaCart> {
 
 export async function getCart(cartId: string): Promise<MedusaCart> {
   const { cart } = await sdk.store.cart.retrieve(cartId, {
-    fields:
-      "+items.*,+items.metadata,+items.product,+items.variant,+items.variant.calculated_price,+items.variant.prices,+items.variant.product,+items.variant.product.images,*items.variant.preorder_variant,*items.variant.preorder_variant.prices,+region,*promotions,*shipping_methods,+item_subtotal,+item_total,+item_tax_total,+discount_total,+total,+shipping_subtotal,+shipping_total,+shipping_tax_total,+tax_total,+shipping_address",
+    fields: [
+      "+items.*", "+items.discount_total", "+items.adjustments.code",
+      "+items.adjustments.amount", "+items.adjustments.is_tax_inclusive", "+items.tax_lines.rate",
+      "+items.metadata", "+items.product", "+items.variant", "+items.variant.calculated_price",
+      "+items.variant.prices", "+items.variant.product", "+items.variant.product.images",
+      "*items.variant.preorder_variant", "*items.variant.preorder_variant.prices", "+region",
+      "*promotions", "*shipping_methods", "+item_subtotal", "+item_total", "+item_tax_total",
+      "+original_item_total", "+original_shipping_total", "+credit_line_total", "+discount_total",
+      "+total", "+shipping_subtotal", "+shipping_total", "+shipping_tax_total", "+tax_total",
+      "+shipping_address",
+    ].join(","),
   })
   return cart
 }

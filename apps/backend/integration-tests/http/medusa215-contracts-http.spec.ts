@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { confirmOperation, db, hash } from "../../src/lib/cart-ownership/authority";
+import { createOrderAccessToken } from "../../src/lib/order-access/token";
 import {
   mkdtempSync,
   mkdirSync,
@@ -221,7 +222,15 @@ module.exports = defineConfig({
           }, { headers });
           const cart = `/store/carts/${data.id}`;
           const mixHeaders = { ...headers, "x-shopping-proof": mix };
-          const getCart = async () => (await api.get(cart, { headers, params: { fields: "+discount_total,+total,*promotions,*items" } })).data.cart;
+          const getCart = async () => (await api.get(cart, {
+            headers,
+            params: { fields: "+discount_total,+total,+original_item_total,+items.*,+items.discount_total,+items.adjustments.code,+items.adjustments.amount,+items.adjustments.is_tax_inclusive,+items.tax_lines.rate,*promotions" },
+          })).data.cart;
+          const displayAdjustments = (cart: {
+            items: { adjustments?: { code: string; amount: number }[]; discount_total?: number }[];
+          }) => cart.items.flatMap(item => (item.adjustments ?? []).map(adjustment => ({
+            code: adjustment.code, amount: adjustment.amount, lineDiscount: item.discount_total,
+          })));
           const add = (id: string, quantity: number) => api.post(`${cart}/line-items-priced`, { variant_id: id, quantity }, { headers });
           await add(a, 3);
           await add(b, 1);
@@ -239,7 +248,13 @@ module.exports = defineConfig({
           const selection = { operation: randomUUID(), items: [{ variant_id: b, quantity: 1 }] };
           await Promise.all([1, 2].map(() => api.post(`${cart}/filament-mix`, selection, { headers: mixHeaders })));
           expect(new Date((await grants().first()).expires_at).getTime()).toBeGreaterThan(Date.now() + 3000000);
-          expect((await getCart()).discount_total).toBe(10);
+          const fiveRolls = await getCart();
+          expect(fiveRolls.discount_total).toBe(10);
+          expect(fiveRolls.original_item_total).toBe(120);
+          expect(displayAdjustments(fiveRolls).sort((a, b) => a.amount - b.amount)).toEqual([
+            { code: "FILAMENT-MIX-5", amount: 4, lineDiscount: 4 },
+            { code: "FILAMENT-MIX-5", amount: 6, lineDiscount: 6 },
+          ]);
 
           await expect(api.post(`${cart}/filament-mix`, { operation: randomUUID(), items: [
             { variant_id: a, quantity: 3 }, { variant_id: accessory, quantity: 2 },
@@ -261,6 +276,10 @@ module.exports = defineConfig({
           expect(bulk.items).toHaveLength(3);
           expect(bulk.discount_total).toBe(40);
           expect(bulk.total).toBe(180);
+          expect(bulk.original_item_total).toBe(220);
+          expect(displayAdjustments(bulk).map(row => row.code)).toEqual([
+            "FILAMENT-MIX-10", "FILAMENT-MIX-10",
+          ]);
           const line = bulk.items.find((item: { variant_id: string }) => item.variant_id === b);
           await api.post(`${cart}/line-items/${line.id}`, { quantity: 3 }, { headers });
           expect((await getCart()).discount_total).toBe(18);
@@ -1005,6 +1024,45 @@ module.exports = defineConfig({
         expect(retry.data.order.id).toBe(orderId);
         expect((await complete()).data.order.id).toBe(orderId);
         expect(await orderLinks()).toEqual([{ order_id: orderId }]);
+        // Both the receipt Store projection and the notification graph can
+        // identify previously applied promotions after the cart becomes an order.
+        const adjustmentFields = [
+          "items.adjustments.code", "items.adjustments.amount",
+          "items.adjustments.is_tax_inclusive", "items.tax_lines.rate",
+        ];
+        const savedOrderPath = `/store/orders/${orderId}`;
+        await expect(api.get(savedOrderPath, { headers })).rejects.toMatchObject({
+          response: { status: 404 },
+        });
+        const oldAccessSecret = process.env.ORDER_ACCESS_TOKEN_SECRET;
+        const accessSecret = randomBytes(32).toString("hex");
+        process.env.ORDER_ACCESS_TOKEN_SECRET = accessSecret;
+        try {
+          const savedOrder = await api.get(savedOrderPath, {
+            headers: {
+              ...headers,
+              "x-order-access-token": createOrderAccessToken({ orderId, secret: accessSecret }),
+            },
+            params: { fields: ["id", "discount_total", "original_item_total", "*items", ...adjustmentFields].join(",") },
+          });
+          expect(savedOrder.data.order.discount_total).toBe(64);
+          expect(savedOrder.data.order.original_item_total).toBe(640);
+          expect(savedOrder.data.order.items[0].adjustments).toEqual(expect.arrayContaining([
+            expect.objectContaining({ code: "FIXTURE10", amount: expect.any(Number) }),
+          ]));
+        } finally {
+          if (oldAccessSecret === undefined) delete process.env.ORDER_ACCESS_TOKEN_SECRET;
+          else process.env.ORDER_ACCESS_TOKEN_SECRET = oldAccessSecret;
+        }
+        const receiptGraph = await container.resolve("query").graph({
+          entity: "order",
+          fields: ["id", "discount_total", "original_item_total", "original_shipping_total",
+            "credit_line_total", "items.id", ...adjustmentFields],
+          filters: { id: orderId },
+        });
+        expect(receiptGraph.data[0].items?.[0]?.adjustments).toEqual(expect.arrayContaining([
+          expect.objectContaining({ code: "FIXTURE10" }),
+        ]));
         const payments = await dbConnection.raw(
           "select id from payment where payment_collection_id = ? and deleted_at is null",
           [collectionId],

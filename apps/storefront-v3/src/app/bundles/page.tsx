@@ -6,6 +6,7 @@ import { ListingLayout } from "@/components/layout/listing-layout"
 import { ListingPagination } from "@/components/layout/listing-pagination"
 import { Button } from "@/components/ui/button"
 import { getFilamentBulkOffer } from "@/lib/medusa/filament-bulk"
+import { FILAMENT_OFFER_PATH } from "@/features/filament/lib/mix-catalogue"
 import { getProductBundles } from "@/lib/medusa/products"
 import {
   getBundleLink,
@@ -92,7 +93,7 @@ export default async function BundlesPage({ searchParams }: BundlesPageProps) {
     >
       <div className="space-y-8">
         {filamentOffer && pricing.currency_code === "aud" && (
-          <Link href="/filament-mix" className="block rounded-md border bg-muted/30 p-4 font-semibold underline-offset-4 hover:underline">
+          <Link href={FILAMENT_OFFER_PATH} className="block rounded-md border bg-muted/30 p-4 font-semibold underline-offset-4 hover:underline">
             Mix &amp; Match Filament <span className="ml-2 font-normal">Choose colours and save as you add rolls.</span>
           </Link>
         )}

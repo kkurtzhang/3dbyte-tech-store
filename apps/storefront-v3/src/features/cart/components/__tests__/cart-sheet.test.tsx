@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { CartSheet } from "../cart-sheet"
 
 const mockUseCart = jest.fn()
+jest.mock("@/features/filament/components/filament-cart-offer", () => ({ FilamentCartOffer: () => null }))
 let mockPathname = "/"
 
 jest.mock("next/link", () => ({

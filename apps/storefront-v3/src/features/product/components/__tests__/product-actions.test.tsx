@@ -201,6 +201,42 @@ describe("ProductActions", () => {
     expect(addItem).toHaveBeenCalledWith("variant_1", 3)
   })
 
+  it("keeps the normal Add to Cart next to an eligible variant’s offer", async () => {
+    const user = userEvent.setup()
+    mockGetStockStatus.mockReturnValue({ status: "in-stock", quantity: 10 })
+    const variant = createVariant({
+      title: "White",
+      preorder_variant: undefined,
+      inventory_quantity: 10,
+      prices: [{ amount: 25, currency_code: "aud" }],
+    })
+
+    render(
+      <ProductActions
+        product={{ ...product, variants: [variant] }}
+        selectedVariant={variant}
+        onVariantChange={onVariantChange}
+        options={{}}
+        setOptions={setOptions}
+        filamentCatalogue={{
+          offer: {
+            product_ids: [product.id], variant_ids: [variant.id],
+            tiers: [{ minimum: 5, discount_percent: 10 }, { minimum: 10, discount_percent: 20 }],
+          },
+          groups: [{ id: product.id, title: "PLA", options: [{
+            id: variant.id, title: "White", regularPrice: 25, max: 10,
+          }] }],
+        }}
+      />
+    )
+
+    expect(screen.getByText(/This option counts/)).toBeVisible()
+    expect(screen.getByText("Choose more colours")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Increase quantity" }))
+    await user.click(screen.getByRole("button", { name: /^Add to Cart$/i }))
+    expect(addItem).toHaveBeenCalledWith(variant.id, 2)
+  })
+
   it("passes preorder pricing to the price display", () => {
     render(
       <ProductActions

@@ -1,5 +1,5 @@
 import { CheckCircle2 } from 'lucide-react'
-import { getSafePaymentMethodDisplay } from '@3dbyte-tech-store/shared-utils'
+import { getPromotionSavingsRows, getSafePaymentMethodDisplay } from '@3dbyte-tech-store/shared-utils'
 import { Separator } from '@/components/ui/separator'
 import { formatCustomerPrice, toCustomerPriceAmount } from '@/lib/pricing/customer-pricing'
 import { buildCartDisplayGroups } from '@/features/cart/lib/bundle-groups'
@@ -204,6 +204,9 @@ export function OrderSummary({ order, className }: OrderSummaryProps) {
   const orderTotals = order as MedusaOrder & {
     billing_address?: OrderAddress | null
     item_subtotal?: number | null
+    original_item_total?: number | null
+    original_shipping_total?: number | null
+    credit_line_total?: number | null
     shipping_subtotal?: number | null
   }
   const shippingAddress = order.shipping_address as OrderAddress | null | undefined
@@ -212,16 +215,30 @@ export function OrderSummary({ order, className }: OrderSummaryProps) {
   const orderNumber = getCustomerOrderNumber(order)
   const trackingEntries = getOrderTrackingEntries(order)
   const discountTotal = typeof order.discount_total === 'number' ? order.discount_total : 0
-  const shippingTotal =
+  const creditTotal = orderTotals.credit_line_total ?? 0
+  const chargedShipping =
     typeof order.shipping_total === 'number'
       ? order.shipping_total
-      : typeof orderTotals.shipping_subtotal === 'number'
-        ? orderTotals.shipping_subtotal
-        : null
+      : (orderTotals.shipping_subtotal ?? null)
+  const shippingTotal =
+    typeof orderTotals.original_shipping_total === 'number'
+      ? Math.max(orderTotals.original_shipping_total, chargedShipping ?? 0)
+      : chargedShipping
   const displayedSubtotal =
-    shippingTotal !== null && typeof order.total === 'number'
-      ? Math.max(0, order.total - shippingTotal + discountTotal)
-      : (orderTotals.item_subtotal ?? order.subtotal ?? 0)
+    (discountTotal > 0 || creditTotal > 0) && typeof orderTotals.original_item_total === 'number'
+      ? orderTotals.original_item_total
+      : shippingTotal !== null && typeof order.total === 'number'
+        ? Math.max(0, order.total - shippingTotal + discountTotal + creditTotal)
+        : (orderTotals.item_subtotal ?? order.subtotal ?? 0)
+  const discountRows = getPromotionSavingsRows({
+    currencyCode,
+    discountTotal,
+    items: order.items,
+    subtotal: displayedSubtotal,
+    shipping: shippingTotal,
+    total: order.total,
+    creditTotal,
+  })
 
   const formatAvailabilityDate = (date: Date) => {
     return new Intl.DateTimeFormat('en-US', {
@@ -466,7 +483,8 @@ export function OrderSummary({ order, className }: OrderSummaryProps) {
 
       <OrderTotalsSummary
         currencyCode={currencyCode}
-        discountTotal={discountTotal}
+        creditTotal={creditTotal}
+        discountRows={discountRows}
         shippingLabel="Not charged"
         shippingTotal={(shippingTotal || 0) > 0 ? shippingTotal : null}
         subtotal={displayedSubtotal}

@@ -1,3 +1,5 @@
+import type { PromotionLine } from "@3dbyte-tech-store/shared-utils";
+
 export type EmailAddress = {
   address_1?: string | null
   address_2?: string | null
@@ -33,7 +35,7 @@ export type EmailPreorderVariant = {
   status?: string | null
 }
 
-export type OrderPlacedEmailItem = {
+export type OrderPlacedEmailItem = PromotionLine & {
   detail?: {
     quantity?: EmailAmount | null
     raw_quantity?: EmailRawAmount | null
@@ -71,6 +73,9 @@ export type OrderPlacedEmailOrder = {
   created_at: string | Date
   currency_code: string
   custom_display_id?: string | null
+  credit_line_total?: EmailAmount | null
+  original_item_total?: EmailAmount | null
+  original_shipping_total?: EmailAmount | null
   discount_total?: EmailAmount | null
   display_id: number
   email?: string | null

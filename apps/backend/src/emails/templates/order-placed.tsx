@@ -25,7 +25,6 @@ import { EMAIL_BRAND_LOGO_ALT, getEmailBrandLogoUrl } from "../brand-assets";
 import {
   buildOrderPlacedEmailItemGroups,
   getCustomerOrderNumber,
-  getCustomerSummarySubtotal,
   getCustomerStoreName,
   getItemLineTotal,
   getItemQuantity,
@@ -33,10 +32,8 @@ import {
   getItemTitle,
   getItemUnitPrice,
   getItemVariantText,
-  getOrderDiscountTotal,
-  getOrderShippingTotal,
+  getOrderPlacedSummaryPricing,
   getOrderTaxTotal,
-  getOrderTotal,
   getOrderTrackingUrl,
   getShippingMethodName,
   type OrderPlacedEmailItemGroup,
@@ -76,7 +73,7 @@ export default function OrderPlacedEmail({ order, store }: Props) {
     : formatEmailAddress(order.billing_address);
   const shippingMethodName = getShippingMethodName(order);
   const paymentMethodDisplay = getSafePaymentMethodDisplay(order);
-  const discountTotal = getOrderDiscountTotal(order);
+  const price = getOrderPlacedSummaryPricing(order);
 
   return (
     <Html>
@@ -166,20 +163,27 @@ export default function OrderPlacedEmail({ order, store }: Props) {
             <SummaryLine
               label="Subtotal"
               value={formatEmailMoney(
-                getCustomerSummarySubtotal(order),
+                price.subtotal,
                 order.currency_code,
               )}
             />
-            {discountTotal !== 0 ? (
+            {price.discountRows.map(row => (
               <SummaryLine
-                label="Discount"
-                value={formatDiscount(discountTotal, order.currency_code)}
+                key={row.key}
+                label={row.label}
+                value={formatDiscount(row.amount, order.currency_code)}
+              />
+            ))}
+            {price.creditTotal > 0 ? (
+              <SummaryLine
+                label="Store credit"
+                value={formatDiscount(price.creditTotal, order.currency_code)}
               />
             ) : null}
             <SummaryLine
               label="Shipping"
               value={formatEmailMoney(
-                getOrderShippingTotal(order),
+                price.shipping,
                 order.currency_code,
               )}
             />
@@ -187,7 +191,7 @@ export default function OrderPlacedEmail({ order, store }: Props) {
             <SummaryLine
               label={`Total (${order.currency_code.toUpperCase()})`}
               value={formatEmailMoney(
-                getOrderTotal(order),
+                price.total,
                 order.currency_code,
               )}
               strong

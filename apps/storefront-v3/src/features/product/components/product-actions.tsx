@@ -23,6 +23,8 @@ import { getRenderableOptions } from "@/features/product/lib/bundle-pricing"
 import { BundleProductActions } from "./bundle-product-actions"
 import { AvailableInBundles } from "./available-in-bundles"
 import { getVariantOptionsMap } from "../lib/product-variants"
+import { FilamentOfferPanel } from "@/features/filament/components/filament-offer-panel"
+import type { FilamentMixCatalogue } from "@/features/filament/lib/mix-catalogue"
 
 interface ProductActionsProps {
   product: MedusaProduct
@@ -33,6 +35,7 @@ interface ProductActionsProps {
   disabled?: boolean
   bundleProduct?: BundleProduct | null
   availableInBundles?: BundleProduct[]
+  filamentCatalogue?: FilamentMixCatalogue | null
 }
 
 export function ProductActions({
@@ -44,6 +47,7 @@ export function ProductActions({
   disabled,
   bundleProduct,
   availableInBundles = [],
+  filamentCatalogue,
 }: ProductActionsProps) {
   const { addItem } = useCart()
   const { toast } = useToast()
@@ -223,6 +227,16 @@ export function ProductActions({
         product={product}
         selectedVariant={selectedVariant}
       />
+
+      {/* Eligibility follows the currently selected variant; regular purchasing stays unchanged. */}
+      {filamentCatalogue && !disabled && (
+        <FilamentOfferPanel
+          catalogue={filamentCatalogue}
+          context="product"
+          selectedVariantId={resolvedVariant?.id}
+          featuredProductId={product.id}
+        />
+      )}
 
       {/* Options Selection */}
       <div className="space-y-6">

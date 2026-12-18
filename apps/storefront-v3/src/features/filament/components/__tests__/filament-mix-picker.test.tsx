@@ -110,3 +110,22 @@ test("keeps the selection and offers the existing cart when the guest session ne
   expect(input).toHaveValue(2)
   expect(mockAddFilamentMix).toHaveBeenCalledTimes(1)
 })
+
+test("accounts for existing physical stock and isolates controls across simultaneous pickers", async () => {
+  mockAddFilamentMix.mockResolvedValue(undefined)
+  mockCart = { region: { currency_code: "aud" }, items: [
+    { variant_id: "variant_black", quantity: 5, is_discountable: true },
+  ] } as MedusaCart
+  const onAdded = jest.fn()
+
+  render(<><FilamentMixPicker groups={groups} offer={offer} onAdded={onAdded} /><FilamentMixPicker groups={groups} offer={offer} /></>)
+  const [first, second] = screen.getAllByRole("spinbutton", { name: "PLA Black quantity" })
+  expect(first.id).not.toBe(second.id)
+  expect(first).toHaveAttribute("max", "1")
+  fireEvent.change(first, { target: { value: "4" } })
+  expect(first).toHaveValue(1)
+  expect(second).toHaveValue(0)
+  fireEvent.click(screen.getAllByRole("button", { name: "Add mix to cart" })[0])
+  await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
+  expect(mockAddFilamentMix).toHaveBeenCalledWith([{ variant_id: "variant_black", quantity: 1 }])
+})

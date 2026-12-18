@@ -68,6 +68,31 @@ describe("CheckoutSummary", () => {
     expect(screen.getByText("Order Summary")).toBeInTheDocument()
   })
 
+  it("spells out the actual five-roll savings without subtracting the discount twice", () => {
+    const cart = createMockCart({
+      region: { currency_code: "aud" },
+      original_item_total: 184.75,
+      item_total: 166.275,
+      discount_total: 18.475,
+      shipping_total: 13.88,
+      shipping_methods: [{ id: "shipping_1" }],
+      tax_total: 15.12,
+      total: 180.155,
+      items: [
+        { id: "white", title: "White PLA", quantity: 3, unit_price: 34.95,
+          discount_total: 10.485, adjustments: [{ code: "FILAMENT-MIX-5", amount: 10.485 }] },
+        { id: "red", title: "Red PETG", quantity: 2, unit_price: 39.95,
+          discount_total: 7.99, adjustments: [{ code: "FILAMENT-MIX-5", amount: 7.99 }] },
+      ],
+    })
+    render(<CheckoutSummary cart={cart} />)
+
+    expect(screen.getByText("5-roll bulk discount").parentElement).toHaveTextContent("-A$18.47")
+    expect(screen.getByText("Subtotal").parentElement).toHaveTextContent("A$184.75")
+    expect(screen.getByText("Shipping").parentElement).toHaveTextContent("A$13.88")
+    expect(screen.getByText("Total (AUD)").parentElement).toHaveTextContent("A$180.16")
+  })
+
   it("displays cart items", () => {
     const cart = createMockCart()
     render(<CheckoutSummary cart={cart} />)

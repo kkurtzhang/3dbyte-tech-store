@@ -17,6 +17,11 @@ jest.mock("@/features/product/lib/load-product-page-data", () => ({
   loadProductPageData: jest.fn(),
 }))
 
+jest.mock("@/lib/medusa/filament-bulk", () => ({
+  getFilamentBulkOffer: jest.fn().mockResolvedValue(null),
+  getFilamentMixCatalogue: jest.fn().mockResolvedValue(null),
+}))
+
 jest.mock("@/lib/medusa/regions.server", () => ({
   getPricingContext: jest.fn(),
 }))

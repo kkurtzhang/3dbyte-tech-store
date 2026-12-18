@@ -323,3 +323,6 @@ export class AppError extends Error {
 export const createError = (message: string, code?: string): AppError => {
   return new AppError(message, code)
 }
+
+export { getPromotionSavingsRows } from './promotion-savings'
+export type { PromotionLine, PromotionSavingsRow } from './promotion-savings'

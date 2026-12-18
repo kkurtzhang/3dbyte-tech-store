@@ -145,6 +145,39 @@ describe('OrderSummary', () => {
     expect(screen.getByText('$51.63')).toHaveClass('line-through')
   })
 
+  it('labels the actual ten-roll discount on the order receipt', () => {
+    const item = { ...createOrder().items![0], variant: undefined, product: undefined }
+    const date = new Date(0)
+    const order = createOrder({
+      currency_code: 'aud',
+      original_item_total: 349.50,
+      shipping_total: 17.15,
+      discount_total: 69.90,
+      total: 296.75,
+      items: [{
+        id: 'filament_1',
+        title: 'Filament',
+        quantity: 10,
+        unit_price: 34.95,
+        discount_total: 69.90,
+        adjustments: [{
+          id: 'adjustment_1',
+          code: 'FILAMENT-MIX-10',
+          amount: 69.90,
+          item,
+          item_id: 'filament_1',
+          order_id: 'order_1',
+          created_at: date,
+          updated_at: date,
+        }],
+      }],
+    })
+    render(<OrderSummary order={order} />)
+    expect(screen.getByText('10-roll bulk discount').parentElement).toHaveTextContent('-A$69.90')
+    expect(screen.getByText('Subtotal').parentElement).toHaveTextContent('A$349.50')
+    expect(screen.getByText('Total (AUD)').parentElement).toHaveTextContent('A$296.75')
+  })
+
   it('shows major-unit order totals without dividing by 100', () => {
     render(
       <OrderSummary

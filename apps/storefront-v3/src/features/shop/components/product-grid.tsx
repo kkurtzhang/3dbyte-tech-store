@@ -37,6 +37,7 @@ export interface ProductGridProps {
   className?: string;
   sourceHref?: string;
   sourceLabel?: string;
+  filamentMixProductIds?: readonly string[];
 }
 
 export function ProductGrid({
@@ -44,6 +45,7 @@ export function ProductGrid({
   className,
   sourceHref,
   sourceLabel,
+  filamentMixProductIds,
 }: ProductGridProps) {
   if (!products || products.length === 0) {
     return (
@@ -57,6 +59,8 @@ export function ProductGrid({
       </div>
     );
   }
+
+  const eligibleProducts = new Set(filamentMixProductIds);
 
   return (
     <div
@@ -149,6 +153,7 @@ export function ProductGrid({
             sourceLabel={sourceLabel}
             inventoryQuantity={inventoryQuantity}
             inStock={inStock}
+            filamentMixEligible={eligibleProducts.has(product.id)}
           />
         );
       })}

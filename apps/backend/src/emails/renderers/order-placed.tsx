@@ -10,17 +10,14 @@ import {
 import {
   buildOrderPlacedEmailItemGroups,
   getCustomerOrderNumber,
-  getCustomerSummarySubtotal,
   getCustomerStoreName,
   getItemLineTotal,
   getItemQuantity,
   getItemReleaseDate,
   getItemTitle,
   getItemVariantText,
-  getOrderDiscountTotal,
-  getOrderShippingTotal,
+  getOrderPlacedSummaryPricing,
   getOrderTaxTotal,
-  getOrderTotal,
   getOrderTrackingUrl,
   getShippingMethodName,
 } from "../order-placed-data";
@@ -110,14 +107,17 @@ export const renderOrderPlacedEmail = async ({
     : formatEmailAddress(order.billing_address);
   const shippingMethodName = getShippingMethodName(order);
   const paymentMethodDisplay = getSafePaymentMethodDisplay(order);
-  const discountTotal = getOrderDiscountTotal(order);
+  const price = getOrderPlacedSummaryPricing(order);
   const summaryLines = [
-    `Subtotal: ${formatEmailMoney(getCustomerSummarySubtotal(order), order.currency_code)}`,
-    ...(discountTotal !== 0
-      ? [`Discount: ${formatDiscount(discountTotal, order.currency_code)}`]
+    `Subtotal: ${formatEmailMoney(price.subtotal, order.currency_code)}`,
+    ...price.discountRows.map(row =>
+      `${row.label}: ${formatDiscount(row.amount, order.currency_code)}`,
+    ),
+    ...(price.creditTotal > 0
+      ? [`Store credit: ${formatDiscount(price.creditTotal, order.currency_code)}`]
       : []),
-    `Shipping: ${formatEmailMoney(getOrderShippingTotal(order), order.currency_code)}`,
-    `Total (${order.currency_code.toUpperCase()}): ${formatEmailMoney(getOrderTotal(order), order.currency_code)}`,
+    `Shipping: ${formatEmailMoney(price.shipping, order.currency_code)}`,
+    `Total (${order.currency_code.toUpperCase()}): ${formatEmailMoney(price.total, order.currency_code)}`,
     `(Includes GST: ${formatEmailMoney(getOrderTaxTotal(order), order.currency_code)})`,
   ];
 

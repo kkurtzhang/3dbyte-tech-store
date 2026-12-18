@@ -13,6 +13,7 @@ import { useRecentlyViewed } from "@/lib/hooks/use-recently-viewed"
 import type { MedusaProduct, MedusaProductVariant } from "@/lib/medusa/types"
 import type { BundleProduct } from "@/lib/medusa/bundles"
 import type { PublicProductDocument } from "@/lib/product-documents/types"
+import type { FilamentMixCatalogue } from "@/features/filament/lib/mix-catalogue"
 import { getVariantOptionsMap } from "../lib/product-variants"
 import {
   buildProductBreadcrumbs,
@@ -28,6 +29,7 @@ interface ProductTemplateProps {
   sourceContext?: ProductSourceContext | null
   productDocuments?: PublicProductDocument[]
   readOnly?: boolean
+  filamentCatalogue?: FilamentMixCatalogue | null
 }
 
 function ProductRichDescription({
@@ -56,6 +58,7 @@ export function ProductTemplate({
   sourceContext,
   productDocuments = [],
   readOnly = false,
+  filamentCatalogue,
 }: ProductTemplateProps) {
   const [variantId, setVariantId] = useQueryState("variant", {
     shallow: false,
@@ -149,6 +152,7 @@ export function ProductTemplate({
                 setOptions={handleOptionsChange}
                 bundleProduct={bundleProduct}
                 availableInBundles={availableInBundles}
+                filamentCatalogue={filamentCatalogue}
              />
            )}
 

@@ -38,6 +38,7 @@ export interface ProductCardProps {
   sourceLabel?: string
   inventoryQuantity?: number
   inStock?: boolean
+  filamentMixEligible?: boolean
 }
 
 export function ProductCard({
@@ -59,6 +60,7 @@ export function ProductCard({
   sourceLabel,
   inventoryQuantity,
   inStock,
+  filamentMixEligible = false,
 }: ProductCardProps) {
   const [quickViewOpen, setQuickViewOpen] = useState(false)
   const basePath = getProductPath(handle, isBundle)
@@ -171,6 +173,11 @@ export function ProductCard({
           <Link href={productHref} className="line-clamp-2 text-sm font-medium leading-tight group-hover:text-primary transition-colors">
             {title}
           </Link>
+          {filamentMixEligible && !isBundle && !isPreorder && (
+            <Badge variant="outline" className="mt-2 border-primary/30 bg-primary/10 text-foreground">
+              Mix &amp; Match
+            </Badge>
+          )}
           {!isBundle && availableInBundlesCount > 0 && (
             <p className="mt-1 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
               Available in {availableInBundlesCount} bundle{availableInBundlesCount === 1 ? "" : "s"}

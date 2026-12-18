@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 
 import { CartTemplate } from "../cart-template"
 
+jest.mock("@/app/actions/filament-catalogue", () => ({ loadCartFilamentCatalogue: jest.fn() }))
+
 const applyPromotion = jest.fn()
 const removePromotion = jest.fn()
 let mockCart: Record<string, unknown> | null
@@ -49,14 +51,14 @@ jest.mock("../bundle-cart-group", () => ({
 
 jest.mock("@/features/order/components/order-totals-summary", () => ({
   OrderTotalsSummary: ({
-    discountTotal,
+    discountRows,
     total,
   }: {
-    discountTotal?: number
+    discountRows: { amount: number }[]
     total: number
   }) => (
     <div>
-      <span>Discount total: {discountTotal}</span>
+      <span>Discount total: {discountRows.reduce((sum, row) => sum + row.amount, 0)}</span>
       <span>Summary total: {total}</span>
     </div>
   ),

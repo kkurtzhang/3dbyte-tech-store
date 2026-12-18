@@ -85,6 +85,16 @@ const orderFields = [
   "shipping_methods.amount",
 ];
 
+const promotionDisplayFields = [
+  "credit_line_total",
+  "original_item_total",
+  "original_shipping_total",
+  "items.adjustments.code",
+  "items.adjustments.amount",
+  "items.adjustments.is_tax_inclusive",
+  "items.tax_lines.rate",
+];
+
 const isTruthyEnvValue = (value: string | undefined): boolean =>
   value?.toLowerCase() === "true";
 
@@ -161,14 +171,18 @@ export default async function orderPlacedHandler({
     fields: ["name"],
   });
 
-  const {
-    data: [order],
-  } = await query.graph({
+  const retrieveOrder = (fields: string[]) => query.graph({
     entity: "order",
-    fields: orderFields,
-    filters: {
-      id: data.id,
-    },
+    fields,
+    filters: { id: data.id },
+  });
+  const { data: [order] } = await retrieveOrder([
+    ...orderFields,
+    ...promotionDisplayFields,
+  ]).catch(() => {
+    // Prefer a generic discount receipt to losing confirmation if an older
+    // order graph cannot project adjustment metadata.
+    return retrieveOrder(orderFields);
   });
 
   if (!order?.email) {

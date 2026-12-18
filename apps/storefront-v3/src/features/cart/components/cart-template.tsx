@@ -14,7 +14,7 @@ import { FilamentCartProgress } from "@/features/filament/components/filament-ca
 import type { FilamentBulkOffer } from "@3dbyte-tech-store/shared-types";
 import { CartPromotionForm } from "./cart-promotion-form";
 import { buildCartDisplayGroups, getCartDisplayItemCount } from "../lib/bundle-groups";
-import { resolveCartItemsSubtotalInclTax } from "../lib/cart-totals";
+import { resolveCartPriceBreakdown } from "../lib/cart-totals";
 import { OrderTotalsSummary } from "@/features/order/components/order-totals-summary";
 import {
   Card,
@@ -35,16 +35,8 @@ export function CartTemplate({ filamentOffer }: { filamentOffer?: FilamentBulkOf
   // Assuming USD for now or fallback to first item currency
   const currencyCode = cart?.region?.currency_code || "usd";
 
-  const subtotal = useMemo(() => {
-    return resolveCartItemsSubtotalInclTax(cart, currencyCode);
-  }, [cart, currencyCode]);
-
+  const price = resolveCartPriceBreakdown(cart, currencyCode, { beforeShipping: true });
   const cartDisplayGroups = useMemo(() => buildCartDisplayGroups(cart?.items), [cart?.items]);
-  const discountTotal = cart?.discount_total ?? 0;
-  const orderTotal =
-    typeof cart?.total === "number"
-      ? cart.total
-      : Math.max(0, subtotal - discountTotal);
 
   if (isLoading && !cart) {
     return <CartPageSkeleton />;
@@ -244,12 +236,13 @@ export function CartTemplate({ filamentOffer }: { filamentOffer?: FilamentBulkOf
             <CartPromotionForm promotions={cart.promotions} />
             <OrderTotalsSummary
               currencyCode={currencyCode}
-              discountTotal={discountTotal}
+              creditTotal={price.creditTotal}
+              discountRows={price.discountRows}
               shippingLabel="Calculated at checkout"
               shippingTotal={null}
-              subtotal={subtotal}
+              subtotal={price.subtotal}
               taxTotal={cart.tax_total ?? 0}
-              total={orderTotal}
+              total={price.total}
             />
           </CardContent>
           <CardFooter>
