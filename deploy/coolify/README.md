@@ -24,6 +24,16 @@ Coolify's predefined source commit value and makes `/api/health` report
 For one-app hotfixes, use a scoped redeploy so Coolify does not rebuild every
 service in the compose file.
 
+## Staging filament offers
+
+In the staging application, set `FILAMENT_BULK_CATALOG` to a JSON map of
+eligible staging product IDs to their eligible variant IDs. Set
+`FILAMENT_BULK_5_PERCENT` and `FILAMENT_BULK_10_PERCENT` to the agreed test
+percentages, then run the backend's `prepare-filament-bulk-promotions` script
+against staging only. The runtime settings are optional. An unset catalogue
+does not enable the offers. Do not reuse preview product IDs or treat Sandbox
+percentages as approved public pricing.
+
 ## Assistant Evaluation Readiness
 
 Every live assistant evaluation first checks storefront release identity, backend

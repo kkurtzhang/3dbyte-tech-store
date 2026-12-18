@@ -9,6 +9,16 @@ root_pnpm_version="$(
   node -e "const pm = require('${root}/package.json').packageManager; console.log(pm.split('@')[1].split('+')[0])"
 )"
 
+# Check the declared runtime boundary before asking Compose to render it.
+bulk_vars=(FILAMENT_BULK_CATALOG FILAMENT_BULK_5_PERCENT FILAMENT_BULK_10_PERCENT)
+for key in "${bulk_vars[@]}"; do
+  expected="$(printf '  %s: "${%s:-}"' "${key}" "${key}")"
+  if ! sed -n '/^x-backend-env:/,/^services:/p' "${compose}" | grep -Fx "${expected}" >/dev/null; then
+    echo "${key} must be optional in the shared backend runtime environment."
+    exit 1
+  fi
+done
+
 config="$(docker compose -f "${compose}" config --no-interpolate)"
 
 order_access_secret_count="$(
