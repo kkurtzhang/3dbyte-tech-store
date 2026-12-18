@@ -1,0 +1,409 @@
+diff --git a/dist/app.js b/dist/app.js
+index b8ed2f2..7fe315e 100644
+--- a/dist/app.js
++++ b/dist/app.js
+@@ -133394,7 +133394,7 @@ var init_product_image_variants_edit = __esm({
+         return null;
+       }
+       if (!isPending && !image) {
+-        throw (0, import_react_router_dom50.json)({ message: `An image with ID ${image_id} was not found` }, 404);
++        throw Response.json({ message: `An image with ID ${image_id} was not found` }, { status: 404 });
+       }
+       return /* @__PURE__ */ (0, import_jsx_runtime156.jsxs)(RouteDrawer, { children: [
+         /* @__PURE__ */ (0, import_jsx_runtime156.jsx)(RouteDrawer.Header, { children: /* @__PURE__ */ (0, import_jsx_runtime156.jsxs)("div", { className: "flex items-center gap-x-4", children: [
+@@ -133955,7 +133955,7 @@ var init_product_edit_option = __esm({
+       });
+       const option = product?.options?.find((o) => o.id === option_id);
+       if (!isPending && !isFetching && !option) {
+-        throw (0, import_react_router_dom53.json)({ message: `An option with ID ${option_id} was not found` }, 404);
++        throw Response.json({ message: `An option with ID ${option_id} was not found` }, { status: 404 });
+       }
+       if (isError) {
+         throw error;
+@@ -134836,9 +134836,9 @@ var init_loader5 = __esm({
+       const searchParams = new URLSearchParams(request.url);
+       const productVariantIds = searchParams.get(PRODUCT_VARIANT_IDS_KEY)?.split(",") || void 0;
+       const dataPromise = getProductStockData(id2, productVariantIds);
+-      return (0, import_react_router_dom55.defer)({
++      return {
+         data: dataPromise
+-      });
++      };
+     };
+   }
+ });
+@@ -164430,7 +164430,7 @@ var init_utils11 = __esm({
+       const extractPriceDetails = (price, priceType, id2) => {
+         const currencyCode = priceType === "currency" ? id2 : regions.find((r) => r.id === id2)?.currency_code;
+         if (!currencyCode) {
+-          throw (0, import_react_router_dom121.json)({ message: "Currency code not found" }, 400);
++          throw Response.json({ message: "Currency code not found" }, { status: 400 });
+         }
+         return {
+           amount: castNumber(price.amount),
+@@ -176847,7 +176847,7 @@ var init_use_countries = __esm({
+         const key = order.replace("-", "");
+         if (!acceptedOrderKeys.includes(key)) {
+           console.log("The key ${key} is not a valid order key");
+-          throw (0, import_react_router_dom166.json)(`The key ${key} is not a valid order key`, 500);
++          throw Response.json(`The key ${key} is not a valid order key`, { status: 500 });
+         }
+         const sortKey = key === "code" ? "iso_2" : "name";
+         data.sort((a, b) => {
+@@ -186263,10 +186263,8 @@ function LocationCreateServiceZone() {
+   );
+   const type = fulfillmentSet?.type === "pickup" /* Pickup */ ? "pickup" /* Pickup */ : "shipping" /* Shipping */;
+   if (!isPending && !isFetching && !fulfillmentSet) {
+-    throw (0, import_react_router_dom202.json)(
+-      { message: `Fulfillment set with ID: ${fset_id} was not found.` },
+-      404
+-    );
++    throw Response.json(
++      { message: `Fulfillment set with ID: ${fset_id} was not found.` }, { status: 404 });
+   }
+   if (isError) {
+     throw error;
+@@ -186417,10 +186415,8 @@ var init_location_service_zone_edit = __esm({
+       });
+       const serviceZone = stock_location?.fulfillment_sets?.find((f) => f.id === fset_id)?.service_zones.find((z68) => z68.id === zone_id);
+       if (!isPending && !isFetching && !serviceZone) {
+-        throw (0, import_react_router_dom203.json)(
+-          { message: `Service zone with ID ${zone_id} was not found` },
+-          404
+-        );
++        throw Response.json(
++          { message: `Service zone with ID ${zone_id} was not found` }, { status: 404 });
+       }
+       if (isError) {
+         throw error;
+@@ -186567,10 +186563,8 @@ var init_location_service_zone_manage_areas = __esm({
+       });
+       const zone = stock_location?.fulfillment_sets?.find((f) => f.id === fset_id)?.service_zones.find((z68) => z68.id === zone_id);
+       if (!isPending && !isFetching && !zone) {
+-        throw (0, import_react_router_dom204.json)(
+-          { message: `Service zone with ID ${zone_id} was not found` },
+-          404
+-        );
++        throw Response.json(
++          { message: `Service zone with ID ${zone_id} was not found` }, { status: 404 });
+       }
+       if (isError) {
+         throw error;
+@@ -188467,17 +188461,13 @@ function LocationServiceZoneShippingOptionCreate() {
+     (f) => f.id === fset_id
+   );
+   if (!isPending && !isFetching && !fulfillmentSet) {
+-    throw (0, import_react_router_dom205.json)(
+-      { message: `Fulfillment set with ID ${fset_id} was not found` },
+-      404
+-    );
++    throw Response.json(
++      { message: `Fulfillment set with ID ${fset_id} was not found` }, { status: 404 });
+   }
+   const zone = fulfillmentSet?.service_zones?.find((z68) => z68.id === zone_id);
+   if (!isPending && !isFetching && !zone) {
+-    throw (0, import_react_router_dom205.json)(
+-      { message: `Service zone with ID ${zone_id} was not found` },
+-      404
+-    );
++    throw Response.json(
++      { message: `Service zone with ID ${zone_id} was not found` }, { status: 404 });
+   }
+   if (isError) {
+     throw error;
+@@ -188849,10 +188839,8 @@ var init_location_service_zone_shipping_option_edit = __esm({
+       });
+       const shippingOption = shipping_options?.find((so) => so.id === so_id);
+       if (!isPending && !isFetching && !shippingOption) {
+-        throw (0, import_react_router_dom206.json)(
+-          { message: `Shipping option with ID ${so_id} was not found` },
+-          404
+-        );
++        throw Response.json(
++          { message: `Shipping option with ID ${so_id} was not found` }, { status: 404 });
+       }
+       if (isError) {
+         throw error;
+@@ -189199,7 +189187,7 @@ var init_create_shipping_options_form3 = __esm({
+ function LocationServiceZoneShippingOptionPricing() {
+   const { so_id, location_id } = (0, import_react_router_dom207.useParams)();
+   if (!so_id) {
+-    throw (0, import_react_router_dom207.json)({
++    throw Response.json({
+       message: "Shipping Option ID paramater is missing",
+       status: 404
+     });
+diff --git a/dist/chunk-G2J2T2QU.mjs b/dist/chunk-G2J2T2QU.mjs
+index cea898c..67dc02e 100644
+--- a/dist/chunk-G2J2T2QU.mjs
++++ b/dist/chunk-G2J2T2QU.mjs
+@@ -3,7 +3,7 @@ import {
+ } from "./chunk-6GU6IDUA.mjs";
+ 
+ // src/routes/price-lists/common/utils.ts
+-import { json } from "react-router-dom";
++
+ var getValues = (priceList) => {
+   const startsAt = priceList.starts_at;
+   const endsAt = priceList.ends_at;
+@@ -49,7 +49,7 @@ var extractPricesFromVariants = (variantId, variant, regions) => {
+   const extractPriceDetails = (price, priceType, id) => {
+     const currencyCode = priceType === "currency" ? id : regions.find((r) => r.id === id)?.currency_code;
+     if (!currencyCode) {
+-      throw json({ message: "Currency code not found" }, 400);
++      throw Response.json({ message: "Currency code not found" }, { status: 400 });
+     }
+     return {
+       amount: castNumber(price.amount),
+diff --git a/dist/chunk-NOAFLTPV.mjs b/dist/chunk-NOAFLTPV.mjs
+index 897b51a..657bbf1 100644
+--- a/dist/chunk-NOAFLTPV.mjs
++++ b/dist/chunk-NOAFLTPV.mjs
+@@ -3,7 +3,7 @@ import {
+ } from "./chunk-C76H5USB.mjs";
+ 
+ // src/routes/regions/common/hooks/use-countries.tsx
+-import { json } from "react-router-dom";
++
+ var acceptedOrderKeys = ["name", "code"];
+ var useCountries = ({
+   countries,
+@@ -18,7 +18,7 @@ var useCountries = ({
+     const key = order.replace("-", "");
+     if (!acceptedOrderKeys.includes(key)) {
+       console.log("The key ${key} is not a valid order key");
+-      throw json(`The key ${key} is not a valid order key`, 500);
++      throw Response.json(`The key ${key} is not a valid order key`, { status: 500 });
+     }
+     const sortKey = key === "code" ? "iso_2" : "name";
+     data.sort((a, b) => {
+diff --git a/dist/location-service-zone-create-J3RDEVAF.mjs b/dist/location-service-zone-create-J3RDEVAF.mjs
+index ff9635c..deab85e 100644
+--- a/dist/location-service-zone-create-J3RDEVAF.mjs
++++ b/dist/location-service-zone-create-J3RDEVAF.mjs
+@@ -44,7 +44,7 @@ import "./chunk-NFEK63OE.mjs";
+ import "./chunk-QZ7TP4HQ.mjs";
+ 
+ // src/routes/locations/location-service-zone-create/location-service-zone-create.tsx
+-import { json, useParams } from "react-router-dom";
++import { useParams } from "react-router-dom";
+ 
+ // src/routes/locations/location-service-zone-create/components/create-service-zone-form/create-service-zone-form.tsx
+ import { zodResolver } from "@hookform/resolvers/zod";
+@@ -152,10 +152,8 @@ function LocationCreateServiceZone() {
+   );
+   const type = fulfillmentSet?.type === "pickup" /* Pickup */ ? "pickup" /* Pickup */ : "shipping" /* Shipping */;
+   if (!isPending && !isFetching && !fulfillmentSet) {
+-    throw json(
+-      { message: `Fulfillment set with ID: ${fset_id} was not found.` },
+-      404
+-    );
++    throw Response.json(
++      { message: `Fulfillment set with ID: ${fset_id} was not found.` }, { status: 404 });
+   }
+   if (isError) {
+     throw error;
+diff --git a/dist/location-service-zone-edit-MKFJA2MF.mjs b/dist/location-service-zone-edit-MKFJA2MF.mjs
+index be51bf8..ab097fe 100644
+--- a/dist/location-service-zone-edit-MKFJA2MF.mjs
++++ b/dist/location-service-zone-edit-MKFJA2MF.mjs
+@@ -26,7 +26,7 @@ import "./chunk-QZ7TP4HQ.mjs";
+ // src/routes/locations/location-service-zone-edit/location-service-zone-edit.tsx
+ import { Heading } from "@medusajs/ui";
+ import { useTranslation as useTranslation2 } from "react-i18next";
+-import { json, useParams } from "react-router-dom";
++import { useParams } from "react-router-dom";
+ 
+ // src/routes/locations/location-service-zone-edit/components/edit-region-form/edit-service-zone-form.tsx
+ import { Button, InlineTip, Input, toast } from "@medusajs/ui";
+@@ -112,10 +112,8 @@ var LocationServiceZoneEdit = () => {
+   });
+   const serviceZone = stock_location?.fulfillment_sets?.find((f) => f.id === fset_id)?.service_zones.find((z) => z.id === zone_id);
+   if (!isPending && !isFetching && !serviceZone) {
+-    throw json(
+-      { message: `Service zone with ID ${zone_id} was not found` },
+-      404
+-    );
++    throw Response.json(
++      { message: `Service zone with ID ${zone_id} was not found` }, { status: 404 });
+   }
+   if (isError) {
+     throw error;
+diff --git a/dist/location-service-zone-manage-areas-NVXC5HQH.mjs b/dist/location-service-zone-manage-areas-NVXC5HQH.mjs
+index 22795d7..a185cde 100644
+--- a/dist/location-service-zone-manage-areas-NVXC5HQH.mjs
++++ b/dist/location-service-zone-manage-areas-NVXC5HQH.mjs
+@@ -44,7 +44,7 @@ import "./chunk-NFEK63OE.mjs";
+ import "./chunk-QZ7TP4HQ.mjs";
+ 
+ // src/routes/locations/location-service-zone-manage-areas/location-service-zone-manage-areas.tsx
+-import { json, useParams } from "react-router-dom";
++import { useParams } from "react-router-dom";
+ 
+ // src/routes/locations/location-service-zone-manage-areas/components/edit-region-areas-form/edit-service-zone-areas-form.tsx
+ import { zodResolver } from "@hookform/resolvers/zod";
+@@ -133,10 +133,8 @@ var LocationServiceZoneManageAreas = () => {
+   });
+   const zone = stock_location?.fulfillment_sets?.find((f) => f.id === fset_id)?.service_zones.find((z2) => z2.id === zone_id);
+   if (!isPending && !isFetching && !zone) {
+-    throw json(
+-      { message: `Service zone with ID ${zone_id} was not found` },
+-      404
+-    );
++    throw Response.json(
++      { message: `Service zone with ID ${zone_id} was not found` }, { status: 404 });
+   }
+   if (isError) {
+     throw error;
+diff --git a/dist/location-service-zone-shipping-option-create-XVMEOLZU.mjs b/dist/location-service-zone-shipping-option-create-XVMEOLZU.mjs
+index f7aa625..68989b8 100644
+--- a/dist/location-service-zone-shipping-option-create-XVMEOLZU.mjs
++++ b/dist/location-service-zone-shipping-option-create-XVMEOLZU.mjs
+@@ -97,7 +97,7 @@ import {
+ import "./chunk-QZ7TP4HQ.mjs";
+ 
+ // src/routes/locations/location-service-zone-shipping-option-create/location-service-zone-shipping-option-create.tsx
+-import { json, useParams, useSearchParams } from "react-router-dom";
++import { useParams, useSearchParams } from "react-router-dom";
+ 
+ // src/routes/locations/location-service-zone-shipping-option-create/components/create-shipping-options-form/create-shipping-options-form.tsx
+ import { zodResolver } from "@hookform/resolvers/zod";
+@@ -764,17 +764,13 @@ function LocationServiceZoneShippingOptionCreate() {
+     (f) => f.id === fset_id
+   );
+   if (!isPending && !isFetching && !fulfillmentSet) {
+-    throw json(
+-      { message: `Fulfillment set with ID ${fset_id} was not found` },
+-      404
+-    );
++    throw Response.json(
++      { message: `Fulfillment set with ID ${fset_id} was not found` }, { status: 404 });
+   }
+   const zone = fulfillmentSet?.service_zones?.find((z2) => z2.id === zone_id);
+   if (!isPending && !isFetching && !zone) {
+-    throw json(
+-      { message: `Service zone with ID ${zone_id} was not found` },
+-      404
+-    );
++    throw Response.json(
++      { message: `Service zone with ID ${zone_id} was not found` }, { status: 404 });
+   }
+   if (isError) {
+     throw error;
+diff --git a/dist/location-service-zone-shipping-option-edit-P3CZBKO6.mjs b/dist/location-service-zone-shipping-option-edit-P3CZBKO6.mjs
+index e50c392..2a0174d 100644
+--- a/dist/location-service-zone-shipping-option-edit-P3CZBKO6.mjs
++++ b/dist/location-service-zone-shipping-option-edit-P3CZBKO6.mjs
+@@ -47,7 +47,7 @@ import "./chunk-QZ7TP4HQ.mjs";
+ // src/routes/locations/location-service-zone-shipping-option-edit/location-service-zone-shipping-option-edit.tsx
+ import { Heading } from "@medusajs/ui";
+ import { useTranslation as useTranslation2 } from "react-i18next";
+-import { json, useParams } from "react-router-dom";
++import { useParams } from "react-router-dom";
+ 
+ // src/routes/locations/location-service-zone-shipping-option-edit/components/edit-region-form/edit-shipping-option-form.tsx
+ import { zodResolver } from "@hookform/resolvers/zod";
+@@ -340,10 +340,8 @@ var LocationServiceZoneShippingOptionEdit = () => {
+   });
+   const shippingOption = shipping_options?.find((so) => so.id === so_id);
+   if (!isPending && !isFetching && !shippingOption) {
+-    throw json(
+-      { message: `Shipping option with ID ${so_id} was not found` },
+-      404
+-    );
++    throw Response.json(
++      { message: `Shipping option with ID ${so_id} was not found` }, { status: 404 });
+   }
+   if (isError) {
+     throw error;
+diff --git a/dist/location-service-zone-shipping-option-pricing-K4EXB272.mjs b/dist/location-service-zone-shipping-option-pricing-K4EXB272.mjs
+index 9070f98..b998c6b 100644
+--- a/dist/location-service-zone-shipping-option-pricing-K4EXB272.mjs
++++ b/dist/location-service-zone-shipping-option-pricing-K4EXB272.mjs
+@@ -54,7 +54,7 @@ import "./chunk-NFEK63OE.mjs";
+ import "./chunk-QZ7TP4HQ.mjs";
+ 
+ // src/routes/locations/location-service-zone-shipping-option-pricing/location-service-zone-shipping-option-pricing.tsx
+-import { json, useParams } from "react-router-dom";
++import { useParams } from "react-router-dom";
+ 
+ // src/routes/locations/location-service-zone-shipping-option-pricing/components/create-shipping-options-form/edit-shipping-options-pricing-form.tsx
+ import { zodResolver } from "@hookform/resolvers/zod";
+@@ -341,7 +341,7 @@ import { jsx as jsx2 } from "react/jsx-runtime";
+ function LocationServiceZoneShippingOptionPricing() {
+   const { so_id, location_id } = useParams();
+   if (!so_id) {
+-    throw json({
++    throw Response.json({
+       message: "Shipping Option ID paramater is missing",
+       status: 404
+     });
+diff --git a/dist/product-edit-option-EMQWATTK.mjs b/dist/product-edit-option-EMQWATTK.mjs
+index c49d5bf..2984b48 100644
+--- a/dist/product-edit-option-EMQWATTK.mjs
++++ b/dist/product-edit-option-EMQWATTK.mjs
+@@ -27,7 +27,7 @@ import "./chunk-QZ7TP4HQ.mjs";
+ // src/routes/products/product-edit-option/product-edit-option.tsx
+ import { Heading } from "@medusajs/ui";
+ import { useTranslation as useTranslation2 } from "react-i18next";
+-import { json, useParams } from "react-router-dom";
++import { useParams } from "react-router-dom";
+ 
+ // src/routes/products/product-edit-option/components/edit-product-option-form/edit-product-option-form.tsx
+ import { zodResolver } from "@hookform/resolvers/zod";
+@@ -142,7 +142,7 @@ var ProductEditOption = () => {
+   });
+   const option = product?.options?.find((o) => o.id === option_id);
+   if (!isPending && !isFetching && !option) {
+-    throw json({ message: `An option with ID ${option_id} was not found` }, 404);
++    throw Response.json({ message: `An option with ID ${option_id} was not found` }, { status: 404 });
+   }
+   if (isError) {
+     throw error;
+diff --git a/dist/product-image-variants-edit-HV7CMP2I.mjs b/dist/product-image-variants-edit-HV7CMP2I.mjs
+index 47dad8e..aaa5161 100644
+--- a/dist/product-image-variants-edit-HV7CMP2I.mjs
++++ b/dist/product-image-variants-edit-HV7CMP2I.mjs
+@@ -65,7 +65,7 @@ import "./chunk-QZ7TP4HQ.mjs";
+ // src/routes/products/product-image-variants-edit/product-image-variants-edit.tsx
+ import { Heading } from "@medusajs/ui";
+ import { useTranslation as useTranslation2 } from "react-i18next";
+-import { json, useParams } from "react-router-dom";
++import { useParams } from "react-router-dom";
+ 
+ // src/routes/products/product-image-variants-edit/components/variants-table-form/variants-table-form.tsx
+ import { Button, Checkbox, toast } from "@medusajs/ui";
+@@ -310,7 +310,7 @@ var ProductImageVariantsEdit = () => {
+     return null;
+   }
+   if (!isPending && !image) {
+-    throw json({ message: `An image with ID ${image_id} was not found` }, 404);
++    throw Response.json({ message: `An image with ID ${image_id} was not found` }, { status: 404 });
+   }
+   return /* @__PURE__ */ jsxs2(RouteDrawer, { children: [
+     /* @__PURE__ */ jsx2(RouteDrawer.Header, { children: /* @__PURE__ */ jsxs2("div", { className: "flex items-center gap-x-4", children: [
+diff --git a/dist/product-stock-C7ODW4Z7.mjs b/dist/product-stock-C7ODW4Z7.mjs
+index 9e34fe9..01ed4dd 100644
+--- a/dist/product-stock-C7ODW4Z7.mjs
++++ b/dist/product-stock-C7ODW4Z7.mjs
+@@ -75,7 +75,7 @@ import {
+ import "./chunk-QZ7TP4HQ.mjs";
+ 
+ // src/routes/products/product-stock/loader.ts
+-import { defer } from "react-router-dom";
++
+ async function getProductStockData(id, productVariantIds) {
+   const CHUNK_SIZE = 20;
+   let offset = 0;
+@@ -112,9 +112,9 @@ var productStockLoader = async ({
+   const searchParams = new URLSearchParams(request.url);
+   const productVariantIds = searchParams.get(PRODUCT_VARIANT_IDS_KEY)?.split(",") || void 0;
+   const dataPromise = getProductStockData(id, productVariantIds);
+-  return defer({
++  return {
+     data: dataPromise
+-  });
++  };
+ };
+ 
+ // src/routes/products/product-stock/product-stock.tsx

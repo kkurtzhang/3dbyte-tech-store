@@ -1,0 +1,1539 @@
+--- a/dist/engine/index.js
++++ b/dist/engine/index.js
+@@ -616,7 +616,16 @@
+     const pushTransforms = (transforms = [])=>{
+         for (const transform of transforms){
+             if ('filter' in transform) {
+-                steps.push(stream$1.filter(transform.filter));
++                const predicate = key === 'assets'
++                    ? async (data) => {
++                        const keep = await transform.filter(data);
++                        if (!keep) {
++                            data?.stream?.resume();
++                        }
++                        return keep;
++                    }
++                    : transform.filter;
++                steps.push(stream$1.filter(predicate));
+             }
+             if ('map' in transform) {
+                 steps.push(stream$1.map(transform.map));
+@@ -994,4 +1003,4 @@
+ exports.TRANSFER_STAGES = TRANSFER_STAGES;
+ exports.TransferGroupPresets = TransferGroupPresets;
+ exports.createTransferEngine = createTransferEngine;
+-//# sourceMappingURL=index.js.map
++
+--- a/dist/engine/index.mjs
++++ b/dist/engine/index.mjs
+@@ -616,7 +616,16 @@
+     const pushTransforms = (transforms = [])=>{
+         for (const transform of transforms){
+             if ('filter' in transform) {
+-                steps.push(filter(transform.filter));
++                const predicate = key === 'assets'
++                    ? async (data) => {
++                        const keep = await transform.filter(data);
++                        if (!keep) {
++                            data?.stream?.resume();
++                        }
++                        return keep;
++                    }
++                    : transform.filter;
++                steps.push(filter(predicate));
+             }
+             if ('map' in transform) {
+                 steps.push(map(transform.map));
+@@ -989,4 +998,4 @@
+ };
+ 
+ export { DEFAULT_SCHEMA_STRATEGY, DEFAULT_VERSION_STRATEGY, TRANSFER_STAGES, TransferGroupPresets, createTransferEngine };
+-//# sourceMappingURL=index.mjs.map
++
+--- a/dist/file/providers/source/index.js
++++ b/dist/file/providers/source/index.js
+@@ -1,449 +1,360 @@
+-'use strict';
+-
+-var zip = require('zlib');
+-var path = require('path');
+-var stream$1 = require('stream');
+-var promises = require('stream/promises');
+-var fs = require('fs-extra');
+-var tar = require('tar');
+-var _ = require('lodash');
+-require('crypto');
+-var decrypt = require('../../../utils/encryption/decrypt.js');
+-var writableAsyncWrite = require('../../../utils/writable-async-write.js');
+-var stream = require('../../../utils/stream.js');
+-var schema = require('../../../utils/schema.js');
+-require('events');
+-var esmDeps = require('../../../utils/esm-deps.js');
+-var unknownError = require('../../../utils/unknown-error.js');
+-var providers = require('../../../errors/providers.js');
+-var utils = require('./utils.js');
+-
+-function _interopDefault (e) { return e && e.__esModule ? e : { default: e }; }
+-
+-var zip__default = /*#__PURE__*/_interopDefault(zip);
+-var path__default = /*#__PURE__*/_interopDefault(path);
+-var fs__default = /*#__PURE__*/_interopDefault(fs);
+-
+-function _class_private_field_loose_base(receiver, privateKey) {
+-    if (!Object.prototype.hasOwnProperty.call(receiver, privateKey)) {
+-        throw new TypeError("attempted to use private field on non-instance");
+-    }
+-    return receiver;
+-}
+-var id = 0;
+-function _class_private_field_loose_key(name) {
+-    return "__private_" + id++ + "_" + name;
+-}
++"use strict";
++var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
++    if (k2 === undefined) k2 = k;
++    var desc = Object.getOwnPropertyDescriptor(m, k);
++    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
++      desc = { enumerable: true, get: function() { return m[k]; } };
++    }
++    Object.defineProperty(o, k2, desc);
++}) : (function(o, m, k, k2) {
++    if (k2 === undefined) k2 = k;
++    o[k2] = m[k];
++}));
++var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
++    Object.defineProperty(o, "default", { enumerable: true, value: v });
++}) : function(o, v) {
++    o["default"] = v;
++});
++var __importStar = (this && this.__importStar) || (function () {
++    var ownKeys = function(o) {
++        ownKeys = Object.getOwnPropertyNames || function (o) {
++            var ar = [];
++            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
++            return ar;
++        };
++        return ownKeys(o);
++    };
++    return function (mod) {
++        if (mod && mod.__esModule) return mod;
++        var result = {};
++        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
++        __setModuleDefault(result, mod);
++        return result;
++    };
++})();
++var __importDefault = (this && this.__importDefault) || function (mod) {
++    return (mod && mod.__esModule) ? mod : { "default": mod };
++};
++Object.defineProperty(exports, "__esModule", { value: true });
++exports.createLocalFileSourceProvider = void 0;
++const zlib_1 = __importDefault(require("zlib"));
++const path_1 = __importDefault(require("path"));
++const stream_1 = require("stream");
++const promises_1 = require("stream/promises");
++const fs_extra_1 = __importDefault(require("fs-extra"));
++const tar_1 = require("tar");
++const lodash_1 = require("lodash");
++const utils = __importStar(require("../../../utils"));
++const writable_async_write_1 = require("../../../utils/writable-async-write");
++const esm_deps_1 = require("../../../utils/esm-deps");
++const unknown_error_1 = require("../../../utils/unknown-error");
++const providers_1 = require("../../../errors/providers");
++const utils_1 = require("./utils");
+ /**
+  * Constant for the metadata file path
+- */ const METADATA_FILE_PATH = 'metadata.json';
+-const createLocalFileSourceProvider = (options)=>{
++ */
++const METADATA_FILE_PATH = 'metadata.json';
++const createLocalFileSourceProvider = (options) => {
+     return new LocalFileSourceProvider(options);
+ };
+-var _metadata = /*#__PURE__*/ _class_private_field_loose_key("_metadata"), _assetMetadata = /*#__PURE__*/ _class_private_field_loose_key("_assetMetadata"), _diagnostics = /*#__PURE__*/ _class_private_field_loose_key("_diagnostics"), _reportInfo = /*#__PURE__*/ _class_private_field_loose_key("_reportInfo"), /**
+-   * tar `Parser` invokes the pipeline completion callback when the archive ends, but it does not
+-   * reliably await async `onReadEntry` — defer `end` until outstanding async entry work is done.
+-   */ _endPassThroughWhenTarIdle = /*#__PURE__*/ _class_private_field_loose_key("_endPassThroughWhenTarIdle"), _loadMetadata = /*#__PURE__*/ _class_private_field_loose_key("_loadMetadata"), _loadAssetMetadata = /*#__PURE__*/ _class_private_field_loose_key("_loadAssetMetadata"), _pipeAssets = /*#__PURE__*/ _class_private_field_loose_key("_pipeAssets"), _getBackupStream = /*#__PURE__*/ _class_private_field_loose_key("_getBackupStream"), // `directory` must be posix formatted path
+-_streamJsonlDirectory = /*#__PURE__*/ _class_private_field_loose_key("_streamJsonlDirectory"), _pipeJsonlDirectory = /*#__PURE__*/ _class_private_field_loose_key("_pipeJsonlDirectory"), _parseJSONFile = /*#__PURE__*/ _class_private_field_loose_key("_parseJSONFile");
++exports.createLocalFileSourceProvider = createLocalFileSourceProvider;
+ class LocalFileSourceProvider {
+-    /**
+-   * Pre flight checks regarding the provided options, making sure that the file can be opened (decrypted, decompressed), etc.
+-   */ async bootstrap(diagnostics) {
+-        _class_private_field_loose_base(this, _diagnostics)[_diagnostics] = diagnostics;
+-        const { path: filePath } = this.options.file;
+-        // The catch below maps every failure to a bad file or key. Load the stream
+-        // packages first so a missing dependency keeps its own message and stack.
+-        await esmDeps.loadStreamDeps();
+-        try {
+-            // Read the metadata to ensure the file can be parsed
+-            await _class_private_field_loose_base(this, _loadMetadata)[_loadMetadata]();
+-        // TODO: we might also need to read the schema.jsonl files & implements a custom stream-check
+-        } catch  {
+-            if (this.options?.encryption?.enabled) {
+-                throw new providers.ProviderInitializationError(`Key is incorrect or the file '${filePath}' is not a valid Strapi data file.`);
+-            }
+-            throw new providers.ProviderInitializationError(`File '${filePath}' is not a valid Strapi data file.`);
+-        }
+-        if (!_class_private_field_loose_base(this, _metadata)[_metadata]) {
+-            throw new providers.ProviderInitializationError('Could not load metadata from Strapi data file.');
+-        }
+-    }
+-    async getMetadata() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('getting metadata');
+-        if (!_class_private_field_loose_base(this, _metadata)[_metadata]) {
+-            await _class_private_field_loose_base(this, _loadMetadata)[_loadMetadata]();
+-        }
+-        return _class_private_field_loose_base(this, _metadata)[_metadata] ?? null;
+-    }
+-    async getSchemas() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('getting schemas');
+-        const schemaCollection = await stream.collect(this.createSchemasReadStream());
+-        if (_.isEmpty(schemaCollection)) {
+-            throw new providers.ProviderInitializationError('Could not load schemas from Strapi data file.');
+-        }
+-        // Group schema by UID
+-        const schemas = _.keyBy(schemaCollection, 'uid');
+-        // Transform to valid JSON
+-        return schema.schemasToValidJSON(schemas);
+-    }
+-    async validateStage(stage) {
+-        if (stage !== 'assets') {
+-            return;
+-        }
+-        const uploads = new Set();
+-        const sidecars = new Map();
+-        const inStream = await _class_private_field_loose_base(this, _getBackupStream)[_getBackupStream]();
+-        await new Promise((resolve, reject)=>{
+-            let activeEntries = 0;
+-            let archiveFinished = false;
+-            let validationError;
+-            const finishWhenIdle = ()=>{
+-                if (!archiveFinished || activeEntries > 0) {
+-                    return;
+-                }
+-                if (validationError) {
+-                    reject(validationError);
+-                    return;
+-                }
+-                resolve();
+-            };
+-            stream$1.pipeline([
+-                inStream,
+-                new tar.Parser({
+-                    filter (filePath, entry) {
+-                        if (!('type' in entry) || entry.type !== 'File') {
+-                            return false;
+-                        }
+-                        return utils.isFilePathInDirname('assets/uploads', filePath) || utils.isFilePathInDirname('assets/metadata', filePath);
+-                    },
+-                    async onReadEntry (entry) {
+-                        activeEntries += 1;
+-                        const normalizedPath = utils.unknownPathToPosix(entry.path);
+-                        const filename = path__default.default.basename(normalizedPath);
+-                        try {
+-                            if (utils.isFilePathInDirname('assets/uploads', normalizedPath)) {
+-                                uploads.add(filename);
+-                                entry.resume();
+-                                await promises.finished(entry);
+-                            } else {
+-                                const chunks = [];
+-                                for await (const chunk of entry){
+-                                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+-                                }
+-                                if (filename.endsWith('.json')) {
+-                                    const assetFilename = filename.slice(0, -'.json'.length);
+-                                    sidecars.set(assetFilename, Buffer.concat(chunks));
+-                                }
+-                            }
+-                        } catch (error) {
+-                            const reason = unknownError.errorMessageFromUnknown(error);
+-                            validationError = new providers.ProviderValidationError(`Asset metadata preflight failed for "${filename}": ${reason}`, {
+-                                error
+-                            });
+-                        } finally{
+-                            activeEntries -= 1;
+-                            finishWhenIdle();
+-                        }
+-                    }
+-                })
+-            ], (error)=>{
+-                archiveFinished = true;
+-                validationError || (validationError = error ?? undefined);
+-                finishWhenIdle();
+-            });
+-        });
+-        const missingSidecars = [
+-            ...uploads
+-        ].filter((filename)=>!sidecars.has(filename)).sort();
+-        if (missingSidecars.length > 0) {
+-            throw new providers.ProviderValidationError(`Asset metadata preflight failed: missing sidecar metadata for ${missingSidecars.map((filename)=>`"${filename}"`).join(', ')}. The destination was not modified; re-export and try again.`);
+-        }
+-        const metadata = new Map();
+-        for (const filename of uploads){
+-            try {
+-                metadata.set(filename, utils.validateAssetMetadata(JSON.parse(sidecars.get(filename).toString()), filename));
+-            } catch (error) {
+-                const reason = unknownError.errorMessageFromUnknown(error);
+-                throw new providers.ProviderValidationError(`Asset metadata preflight failed for "${filename}.json": ${reason}. The destination was not modified; re-export and try again.`, {
+-                    error
+-                });
+-            }
+-        }
+-        _class_private_field_loose_base(this, _assetMetadata)[_assetMetadata] = metadata;
+-    }
+-    createEntitiesReadStream() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('creating entities read stream');
+-        return _class_private_field_loose_base(this, _streamJsonlDirectory)[_streamJsonlDirectory]('entities');
+-    }
+-    createSchemasReadStream() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('creating schemas read stream');
+-        return _class_private_field_loose_base(this, _streamJsonlDirectory)[_streamJsonlDirectory]('schemas');
+-    }
+-    createLinksReadStream() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('creating links read stream');
+-        return _class_private_field_loose_base(this, _streamJsonlDirectory)[_streamJsonlDirectory]('links');
+-    }
+-    createConfigurationReadStream() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('creating configuration read stream');
+-        // NOTE: TBD
+-        return _class_private_field_loose_base(this, _streamJsonlDirectory)[_streamJsonlDirectory]('configuration');
+-    }
+-    createAssetsReadStream() {
+-        const outStream = new stream$1.PassThrough({
+-            objectMode: true
+-        });
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('creating assets read stream');
+-        _class_private_field_loose_base(this, _pipeAssets)[_pipeAssets](outStream).catch((error)=>{
+-            if (!outStream.destroyed) {
+-                outStream.destroy(unknownError.errorFromUnknown(error));
+-            }
+-        });
+-        return outStream;
+-    }
+-    constructor(options){
+-        Object.defineProperty(this, _reportInfo, {
+-            value: reportInfo
+-        });
+-        Object.defineProperty(this, _endPassThroughWhenTarIdle, {
+-            value: endPassThroughWhenTarIdle
+-        });
+-        Object.defineProperty(this, _loadMetadata, {
+-            value: loadMetadata
+-        });
+-        Object.defineProperty(this, _loadAssetMetadata, {
+-            value: loadAssetMetadata
+-        });
+-        Object.defineProperty(this, _pipeAssets, {
+-            value: pipeAssets
+-        });
+-        Object.defineProperty(this, _getBackupStream, {
+-            value: getBackupStream
+-        });
+-        Object.defineProperty(this, _streamJsonlDirectory, {
+-            value: streamJsonlDirectory
+-        });
+-        Object.defineProperty(this, _pipeJsonlDirectory, {
+-            value: pipeJsonlDirectory
+-        });
+-        // For collecting an entire JSON file then parsing it, not for streaming JSONL
+-        Object.defineProperty(this, _parseJSONFile, {
+-            value: parseJSONFile
+-        });
+-        Object.defineProperty(this, _metadata, {
+-            writable: true,
+-            value: void 0
+-        });
+-        Object.defineProperty(this, _assetMetadata, {
+-            writable: true,
+-            value: void 0
+-        });
+-        Object.defineProperty(this, _diagnostics, {
+-            writable: true,
+-            value: void 0
+-        });
+-        this.type = 'source';
+-        this.name = 'source::local-file';
++    type = 'source';
++    name = 'source::local-file';
++    options;
++    #metadata;
++    #assetMetadata;
++    #diagnostics;
++    constructor(options) {
+         this.options = options;
+         const { encryption } = this.options;
+         if (encryption.enabled && encryption.key === undefined) {
+             throw new Error('Missing encryption key');
+         }
+     }
+-}
+-function reportInfo(message) {
+-    _class_private_field_loose_base(this, _diagnostics)[_diagnostics]?.report({
+-        details: {
+-            createdAt: new Date(),
+-            message,
+-            origin: 'file-source-provider'
+-        },
+-        kind: 'info'
+-    });
+-}
+-function endPassThroughWhenTarIdle(outStream, activeAsyncEntries, err) {
+-    if (err) {
+-        outStream.destroy(err);
+-        return;
+-    }
+-    const tick = ()=>{
+-        if (activeAsyncEntries() === 0) {
+-            outStream.end();
+-        } else {
+-            setImmediate(tick);
+-        }
+-    };
+-    tick();
+-}
+-async function loadMetadata() {
+-    const backupStream = await _class_private_field_loose_base(this, _getBackupStream)[_getBackupStream]();
+-    _class_private_field_loose_base(this, _metadata)[_metadata] = await _class_private_field_loose_base(this, _parseJSONFile)[_parseJSONFile](backupStream, METADATA_FILE_PATH);
+-}
+-async function loadAssetMetadata(sidecarPath) {
+-    const backupStream = await _class_private_field_loose_base(this, _getBackupStream)[_getBackupStream]();
+-    const filename = path__default.default.posix.basename(sidecarPath).replace(/\.json$/, '');
+-    return utils.validateAssetMetadata(await _class_private_field_loose_base(this, _parseJSONFile)[_parseJSONFile](backupStream, sidecarPath), filename);
+-}
+-async function pipeAssets(outStream) {
+-    const inStream = await _class_private_field_loose_base(this, _getBackupStream)[_getBackupStream]();
+-    const loadAssetMetadata = _class_private_field_loose_base(this, _loadAssetMetadata)[_loadAssetMetadata].bind(this);
+-    const assetMetadata = _class_private_field_loose_base(this, _assetMetadata)[_assetMetadata];
+-    let activeAsyncEntries = 0;
+-    const runReadEntry = async (fn)=>{
+-        activeAsyncEntries += 1;
++    #reportInfo(message) {
++        this.#diagnostics?.report({
++            details: {
++                createdAt: new Date(),
++                message,
++                origin: 'file-source-provider',
++            },
++            kind: 'info',
++        });
++    }
++    /**
++     * Pre flight checks regarding the provided options, making sure that the file can be opened (decrypted, decompressed), etc.
++     */
++    async bootstrap(diagnostics) {
++        this.#diagnostics = diagnostics;
++        const { path: filePath } = this.options.file;
++        // The catch below maps every failure to a bad file or key. Load the stream
++        // packages first so a missing dependency keeps its own message and stack.
++        await (0, esm_deps_1.loadStreamDeps)();
+         try {
+-            await fn();
+-        } finally{
+-            activeAsyncEntries -= 1;
+-        }
+-    };
+-    stream$1.pipeline([
+-        inStream,
+-        new tar.Parser({
+-            // find only files in the assets/uploads folder
+-            filter (filePath, entry) {
+-                if (!('type' in entry) || entry.type !== 'File') {
++            // Read the metadata to ensure the file can be parsed
++            await this.#loadMetadata();
++            // TODO: we might also need to read the schema.jsonl files & implements a custom stream-check
++        }
++        catch (error) {
++            const cause = (0, unknown_error_1.errorFromUnknown)(error);
++            // Report the real cause (tar parse error, missing entry, wrong key, ...) to the
++            // diagnostic log. The user-facing error below intentionally stays generic.
++            this.#diagnostics?.report({
++                kind: 'error',
++                details: {
++                    createdAt: new Date(),
++                    name: cause.name,
++                    severity: 'fatal',
++                    message: `Failed to read the Strapi data file '${filePath}': ${cause.message}`,
++                    error: cause,
++                },
++            });
++            if (this.options?.encryption?.enabled) {
++                throw new providers_1.ProviderInitializationError(`Key is incorrect or the file '${filePath}' is not a valid Strapi data file.`);
++            }
++            throw new providers_1.ProviderInitializationError(`File '${filePath}' is not a valid Strapi data file.`);
++        }
++        if (!this.#metadata) {
++            throw new providers_1.ProviderInitializationError('Could not load metadata from Strapi data file.');
++        }
++    }
++    async #loadMetadata() {
++        const backupStream = await this.#getBackupStream();
++        this.#metadata = await this.#parseJSONFile(backupStream, METADATA_FILE_PATH);
++    }
++    async #loadAssetMetadata(sidecarPath) {
++        const backupStream = await this.#getBackupStream();
++        const filename = path_1.default.posix.basename(sidecarPath).replace(/\.json$/, '');
++        return (0, utils_1.validateAssetMetadata)(await this.#parseJSONFile(backupStream, sidecarPath), filename);
++    }
++    async getMetadata() {
++        this.#reportInfo('getting metadata');
++        if (!this.#metadata) {
++            await this.#loadMetadata();
++        }
++        return this.#metadata ?? null;
++    }
++    async getSchemas() {
++        this.#reportInfo('getting schemas');
++        const schemaCollection = await utils.stream.collect(this.createSchemasReadStream());
++        if ((0, lodash_1.isEmpty)(schemaCollection)) {
++            throw new providers_1.ProviderInitializationError('Could not load schemas from Strapi data file.');
++        }
++        // Group schema by UID
++        const schemas = (0, lodash_1.keyBy)(schemaCollection, 'uid');
++        // Transform to valid JSON
++        return utils.schema.schemasToValidJSON(schemas);
++    }
++    async validateStage(stage) {
++        if (stage !== 'assets') {
++            return;
++        }
++        const uploads = new Set();
++        const sidecars = new Map();
++        const inStream = await this.#getBackupStream();
++        const archiveEntries = (0, tar_1.entries)(inStream, {
++            filter(entryPath, entry) {
++                if (entry.type !== 'File') {
+                     return false;
+                 }
+-                return utils.isFilePathInDirname('assets/uploads', filePath);
+-            },
+-            async onReadEntry (entry) {
+-                await runReadEntry(async ()=>{
+-                    const { path: filePath, size = 0 } = entry;
+-                    const normalizedPath = utils.unknownPathToPosix(filePath);
+-                    const file = path__default.default.basename(normalizedPath);
+-                    const metadata = assetMetadata?.get(file) ?? await loadAssetMetadata(`assets/metadata/${file}.json`).catch(()=>{
+-                        throw new Error(`Failed to read metadata for ${file}`);
+-                    });
+-                    const asset = {
+-                        metadata,
+-                        filename: file,
+-                        filepath: normalizedPath,
+-                        stats: {
+-                            size
+-                        },
+-                        stream: entry
+-                    };
+-                    await writableAsyncWrite.write(outStream, asset);
+-                });
+-            }
+-        })
+-    ], (err)=>_class_private_field_loose_base(this, _endPassThroughWhenTarIdle)[_endPassThroughWhenTarIdle](outStream, ()=>activeAsyncEntries, err));
+-}
+-async function getBackupStream() {
+-    const { chain } = await esmDeps.loadStreamDeps();
+-    const { file, encryption, compression } = this.options;
+-    const streams = [];
+-    try {
+-        streams.push(fs__default.default.createReadStream(file.path));
+-    } catch  {
+-        throw new Error(`Could not read backup file path provided at "${this.options.file.path}"`);
+-    }
+-    if (encryption.enabled && encryption.key) {
+-        streams.push(decrypt.createDecryptionCipher(encryption.key));
+-    }
+-    if (compression.enabled) {
+-        streams.push(zip__default.default.createGunzip());
+-    }
+-    return chain(streams);
+-}
+-function streamJsonlDirectory(directory) {
+-    const outStream = new stream$1.PassThrough({
+-        objectMode: true
+-    });
+-    _class_private_field_loose_base(this, _pipeJsonlDirectory)[_pipeJsonlDirectory](outStream, directory).catch((error)=>{
+-        if (!outStream.destroyed) {
+-            outStream.destroy(unknownError.errorFromUnknown(error));
+-        }
+-    });
+-    return outStream;
+-}
+-async function pipeJsonlDirectory(outStream, directory) {
+-    const { chain, parser } = await esmDeps.loadStreamDeps();
+-    const inStream = await _class_private_field_loose_base(this, _getBackupStream)[_getBackupStream]();
+-    let activeAsyncEntries = 0;
+-    const runReadEntry = async (fn)=>{
+-        activeAsyncEntries += 1;
+-        try {
+-            await fn();
+-        } finally{
+-            activeAsyncEntries -= 1;
+-        }
+-    };
+-    stream$1.pipeline([
+-        inStream,
+-        new tar.Parser({
+-            filter (filePath, entry) {
+-                if (!('type' in entry) || entry.type !== 'File') {
+-                    return false;
++                return ((0, utils_1.isFilePathInDirname)('assets/uploads', entryPath) ||
++                    (0, utils_1.isFilePathInDirname)('assets/metadata', entryPath));
++            },
++        });
++        for await (const entry of archiveEntries) {
++            const normalizedPath = (0, utils_1.unknownPathToPosix)(entry.path);
++            const filename = path_1.default.basename(normalizedPath);
++            try {
++                if ((0, utils_1.isFilePathInDirname)('assets/uploads', normalizedPath)) {
++                    uploads.add(filename);
++                    await entry.bytes();
+                 }
+-                return utils.isFilePathInDirname(directory, filePath);
+-            },
+-            async onReadEntry (entry) {
+-                await runReadEntry(async ()=>{
+-                    const transforms = [
+-                        // JSONL parser to read the data chunks one by one (line by line)
+-                        parser(),
+-                        // The JSONL parser returns each line as key/value
+-                        (line)=>line.value
+-                    ];
+-                    const stream = chain(transforms);
+-                    entry.pipe(stream);
+-                    try {
+-                        for await (const chunk of stream){
+-                            await writableAsyncWrite.write(outStream, chunk);
+-                        }
+-                    } catch (e) {
+-                        outStream.destroy(new providers.ProviderTransferError(`Error parsing backup files from backup file ${entry.path}: ${unknownError.errorMessageFromUnknown(e)}`, {
+-                            details: {
+-                                error: e
+-                            }
+-                        }));
+-                    }
+-                });
+-            }
+-        })
+-    ], (err)=>_class_private_field_loose_base(this, _endPassThroughWhenTarIdle)[_endPassThroughWhenTarIdle](outStream, ()=>activeAsyncEntries, err));
+-}
+-async function parseJSONFile(fileStream, filePath) {
+-    return new Promise((resolve, reject)=>{
+-        stream$1.pipeline([
+-            fileStream,
+-            // Custom backup archive parsing
+-            new tar.Parser({
+-                /**
+-             * Filter the parsed entries to only keep the one that matches the given filepath
+-             */ filter (entryPath, entry) {
+-                    if (!('type' in entry) || entry.type !== 'File') {
+-                        return false;
+-                    }
+-                    return utils.isPathEquivalent(entryPath, filePath);
+-                },
+-                async onReadEntry (entry) {
+-                    // Collect all the content of the entry stream (ReadEntry has no .collect() in tar v7)
+-                    const chunks = [];
+-                    for await (const chunk of entry){
+-                        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+-                    }
+-                    try {
+-                        // Parse from buffer array to string to JSON
+-                        const parsedContent = JSON.parse(Buffer.concat(chunks).toString());
+-                        // Resolve the Promise with the parsed content
+-                        resolve(parsedContent);
+-                    } catch (e) {
+-                        reject(e);
+-                    } finally{
+-                        // Cleanup (close the stream associated to the entry)
+-                        entry.destroy();
++                else {
++                    const content = Buffer.from(await entry.bytes());
++                    if (filename.endsWith('.json')) {
++                        const assetFilename = filename.slice(0, -'.json'.length);
++                        sidecars.set(assetFilename, content);
+                     }
+                 }
+-            })
+-        ], ()=>{
+-            // If the promise hasn't been resolved and we've parsed all
+-            // the archive entries, then the file doesn't exist
+-            reject(new Error(`File "${filePath}" not found`));
+-        });
+-    });
++            }
++            catch (error) {
++                const reason = (0, unknown_error_1.errorMessageFromUnknown)(error);
++                throw new providers_1.ProviderValidationError(`Asset metadata preflight failed for "${filename}": ${reason}`, { error });
++            }
++        }
++        const missingSidecars = [...uploads].filter((filename) => !sidecars.has(filename)).sort();
++        if (missingSidecars.length > 0) {
++            throw new providers_1.ProviderValidationError(`Asset metadata preflight failed: missing sidecar metadata for ${missingSidecars
++                .map((filename) => `"${filename}"`)
++                .join(', ')}. The destination was not modified; re-export and try again.`);
++        }
++        const metadata = new Map();
++        for (const filename of uploads) {
++            try {
++                metadata.set(filename, (0, utils_1.validateAssetMetadata)(JSON.parse(sidecars.get(filename).toString()), filename));
++            }
++            catch (error) {
++                const reason = (0, unknown_error_1.errorMessageFromUnknown)(error);
++                throw new providers_1.ProviderValidationError(`Asset metadata preflight failed for "${filename}.json": ${reason}. The destination was not modified; re-export and try again.`, { error });
++            }
++        }
++        this.#assetMetadata = metadata;
++    }
++    createEntitiesReadStream() {
++        this.#reportInfo('creating entities read stream');
++        return this.#streamJsonlDirectory('entities');
++    }
++    createSchemasReadStream() {
++        this.#reportInfo('creating schemas read stream');
++        return this.#streamJsonlDirectory('schemas');
++    }
++    createLinksReadStream() {
++        this.#reportInfo('creating links read stream');
++        return this.#streamJsonlDirectory('links');
++    }
++    createConfigurationReadStream() {
++        this.#reportInfo('creating configuration read stream');
++        // NOTE: TBD
++        return this.#streamJsonlDirectory('configuration');
++    }
++    createAssetsReadStream() {
++        const outStream = new stream_1.PassThrough({ objectMode: true });
++        this.#reportInfo('creating assets read stream');
++        this.#pipeAssets(outStream).catch((error) => {
++            if (!outStream.destroyed) {
++                outStream.destroy((0, unknown_error_1.errorFromUnknown)(error));
++            }
++        });
++        return outStream;
++    }
++    async #pipeAssets(outStream) {
++        const inStream = await this.#getBackupStream();
++        const loadAssetMetadata = this.#loadAssetMetadata.bind(this);
++        const assetMetadata = this.#assetMetadata;
++        const archiveEntries = (0, tar_1.entries)(inStream, {
++            // find only files in the assets/uploads folder
++            filter(entryPath, entry) {
++                return entry.type === 'File' && (0, utils_1.isFilePathInDirname)('assets/uploads', entryPath);
++            },
++        });
++        for await (const entry of archiveEntries) {
++            const { path: filePath, size = 0 } = entry;
++            const normalizedPath = (0, utils_1.unknownPathToPosix)(filePath);
++            const file = path_1.default.basename(normalizedPath);
++            const metadata = assetMetadata?.get(file) ??
++                (await loadAssetMetadata(`assets/metadata/${file}.json`).catch(() => {
++                    throw new Error(`Failed to read metadata for ${file}`);
++                }));
++            const bodyStream = stream_1.Readable.fromWeb(entry.body);
++            const asset = {
++                metadata,
++                filename: file,
++                filepath: normalizedPath,
++                stats: { size },
++                stream: bodyStream,
++            };
++            // The body of an entry must be fully consumed before reading the next one: tar skips
++            // whatever is left of it when the iterator moves on.
++            const bodyFinished = (0, promises_1.finished)(bodyStream);
++            try {
++                await (0, writable_async_write_1.write)(outStream, asset);
++                await bodyFinished;
++            }
++            catch (error) {
++                bodyStream.destroy();
++                await bodyFinished.catch(() => { });
++                throw error;
++            }
++        }
++        outStream.end();
++    }
++    async #getBackupStream() {
++        const { chain } = await (0, esm_deps_1.loadStreamDeps)();
++        const { file, encryption, compression } = this.options;
++        const streams = [];
++        try {
++            streams.push(fs_extra_1.default.createReadStream(file.path));
++        }
++        catch {
++            throw new Error(`Could not read backup file path provided at "${this.options.file.path}"`);
++        }
++        if (encryption.enabled && encryption.key) {
++            streams.push(utils.encryption.createDecryptionCipher(encryption.key));
++        }
++        if (compression.enabled) {
++            streams.push(zlib_1.default.createGunzip());
++        }
++        return chain(streams);
++    }
++    // `directory` must be posix formatted path
++    #streamJsonlDirectory(directory) {
++        const outStream = new stream_1.PassThrough({ objectMode: true });
++        this.#pipeJsonlDirectory(outStream, directory).catch((error) => {
++            if (!outStream.destroyed) {
++                outStream.destroy((0, unknown_error_1.errorFromUnknown)(error));
++            }
++        });
++        return outStream;
++    }
++    async #pipeJsonlDirectory(outStream, directory) {
++        const { chain, parser } = await (0, esm_deps_1.loadStreamDeps)();
++        const inStream = await this.#getBackupStream();
++        const archiveEntries = (0, tar_1.entries)(inStream, {
++            filter(entryPath, entry) {
++                return entry.type === 'File' && (0, utils_1.isFilePathInDirname)(directory, entryPath);
++            },
++        });
++        for await (const entry of archiveEntries) {
++            const transforms = [
++                // JSONL parser to read the data chunks one by one (line by line)
++                parser(),
++                // The JSONL parser returns each line as key/value
++                (line) => line.value,
++            ];
++            const stream = chain(transforms);
++            const bodyStream = stream_1.Readable.fromWeb(entry.body);
++            bodyStream.on('error', (error) => stream.destroy(error));
++            bodyStream.pipe(stream);
++            try {
++                for await (const chunk of stream) {
++                    await (0, writable_async_write_1.write)(outStream, chunk);
++                }
++            }
++            catch (e) {
++                bodyStream.destroy();
++                stream.destroy();
++                throw new providers_1.ProviderTransferError(`Error parsing backup files from backup file ${entry.path}: ${(0, unknown_error_1.errorMessageFromUnknown)(e)}`, {
++                    details: {
++                        error: e,
++                    },
++                });
++            }
++        }
++        outStream.end();
++    }
++    // For collecting an entire JSON file then parsing it, not for streaming JSONL
++    async #parseJSONFile(fileStream, filePath) {
++        const archiveEntries = (0, tar_1.entries)(fileStream, {
++            /**
++             * Filter the parsed entries to only keep the one that matches the given filepath
++             */
++            filter(entryPath, entry) {
++                return entry.type === 'File' && (0, utils_1.isPathEquivalent)(entryPath, filePath);
++            },
++        });
++        const entry = await archiveEntries.next();
++        // If there is no matching entry, then the file doesn't exist
++        if (entry.done) {
++            throw new Error(`File "${filePath}" not found`);
++        }
++        try {
++            // Read the whole body, then parse it as JSON
++            return JSON.parse(await entry.value.text());
++        }
++        finally {
++            // Stop reading the archive once the file has been found
++            await archiveEntries.return?.();
++        }
++    }
+ }
+-
+-exports.createLocalFileSourceProvider = createLocalFileSourceProvider;
+-//# sourceMappingURL=index.js.map
+--- a/dist/file/providers/source/index.mjs
++++ b/dist/file/providers/source/index.mjs
+@@ -1,82 +1,110 @@
+ import zip from 'zlib';
+ import path from 'path';
+-import { pipeline, PassThrough } from 'stream';
++import { PassThrough, Readable } from 'stream';
+ import { finished } from 'stream/promises';
+-import fs__default from 'fs-extra';
+-import { Parser } from 'tar';
++import fs from 'fs-extra';
++import { entries } from 'tar';
+ import { isEmpty, keyBy } from 'lodash';
+-import 'crypto';
+-import { createDecryptionCipher } from '../../../utils/encryption/decrypt.mjs';
++import * as utils from '../../../utils/index.mjs';
+ import { write } from '../../../utils/writable-async-write.mjs';
+-import { collect } from '../../../utils/stream.mjs';
+-import { schemasToValidJSON } from '../../../utils/schema.mjs';
+-import 'events';
+ import { loadStreamDeps } from '../../../utils/esm-deps.mjs';
+-import { errorMessageFromUnknown, errorFromUnknown } from '../../../utils/unknown-error.mjs';
+-import { ProviderInitializationError, ProviderValidationError, ProviderTransferError } from '../../../errors/providers.mjs';
+-import { unknownPathToPosix, isFilePathInDirname, validateAssetMetadata, isPathEquivalent } from './utils.mjs';
+-
+-function _class_private_field_loose_base(receiver, privateKey) {
+-    if (!Object.prototype.hasOwnProperty.call(receiver, privateKey)) {
+-        throw new TypeError("attempted to use private field on non-instance");
+-    }
+-    return receiver;
+-}
+-var id = 0;
+-function _class_private_field_loose_key(name) {
+-    return "__private_" + id++ + "_" + name;
+-}
++import { errorFromUnknown, errorMessageFromUnknown } from '../../../utils/unknown-error.mjs';
++import { ProviderInitializationError, ProviderTransferError, ProviderValidationError, } from '../../../errors/providers.mjs';
++import { isFilePathInDirname, isPathEquivalent, unknownPathToPosix, validateAssetMetadata, } from './utils.mjs';
+ /**
+  * Constant for the metadata file path
+- */ const METADATA_FILE_PATH = 'metadata.json';
+-const createLocalFileSourceProvider = (options)=>{
++ */
++const METADATA_FILE_PATH = 'metadata.json';
++export const createLocalFileSourceProvider = (options) => {
+     return new LocalFileSourceProvider(options);
+ };
+-var _metadata = /*#__PURE__*/ _class_private_field_loose_key("_metadata"), _assetMetadata = /*#__PURE__*/ _class_private_field_loose_key("_assetMetadata"), _diagnostics = /*#__PURE__*/ _class_private_field_loose_key("_diagnostics"), _reportInfo = /*#__PURE__*/ _class_private_field_loose_key("_reportInfo"), /**
+-   * tar `Parser` invokes the pipeline completion callback when the archive ends, but it does not
+-   * reliably await async `onReadEntry` — defer `end` until outstanding async entry work is done.
+-   */ _endPassThroughWhenTarIdle = /*#__PURE__*/ _class_private_field_loose_key("_endPassThroughWhenTarIdle"), _loadMetadata = /*#__PURE__*/ _class_private_field_loose_key("_loadMetadata"), _loadAssetMetadata = /*#__PURE__*/ _class_private_field_loose_key("_loadAssetMetadata"), _pipeAssets = /*#__PURE__*/ _class_private_field_loose_key("_pipeAssets"), _getBackupStream = /*#__PURE__*/ _class_private_field_loose_key("_getBackupStream"), // `directory` must be posix formatted path
+-_streamJsonlDirectory = /*#__PURE__*/ _class_private_field_loose_key("_streamJsonlDirectory"), _pipeJsonlDirectory = /*#__PURE__*/ _class_private_field_loose_key("_pipeJsonlDirectory"), _parseJSONFile = /*#__PURE__*/ _class_private_field_loose_key("_parseJSONFile");
+ class LocalFileSourceProvider {
++    type = 'source';
++    name = 'source::local-file';
++    options;
++    #metadata;
++    #assetMetadata;
++    #diagnostics;
++    constructor(options) {
++        this.options = options;
++        const { encryption } = this.options;
++        if (encryption.enabled && encryption.key === undefined) {
++            throw new Error('Missing encryption key');
++        }
++    }
++    #reportInfo(message) {
++        this.#diagnostics?.report({
++            details: {
++                createdAt: new Date(),
++                message,
++                origin: 'file-source-provider',
++            },
++            kind: 'info',
++        });
++    }
+     /**
+-   * Pre flight checks regarding the provided options, making sure that the file can be opened (decrypted, decompressed), etc.
+-   */ async bootstrap(diagnostics) {
+-        _class_private_field_loose_base(this, _diagnostics)[_diagnostics] = diagnostics;
++     * Pre flight checks regarding the provided options, making sure that the file can be opened (decrypted, decompressed), etc.
++     */
++    async bootstrap(diagnostics) {
++        this.#diagnostics = diagnostics;
+         const { path: filePath } = this.options.file;
+         // The catch below maps every failure to a bad file or key. Load the stream
+         // packages first so a missing dependency keeps its own message and stack.
+         await loadStreamDeps();
+         try {
+             // Read the metadata to ensure the file can be parsed
+-            await _class_private_field_loose_base(this, _loadMetadata)[_loadMetadata]();
+-        // TODO: we might also need to read the schema.jsonl files & implements a custom stream-check
+-        } catch  {
++            await this.#loadMetadata();
++            // TODO: we might also need to read the schema.jsonl files & implements a custom stream-check
++        }
++        catch (error) {
++            const cause = errorFromUnknown(error);
++            // Report the real cause (tar parse error, missing entry, wrong key, ...) to the
++            // diagnostic log. The user-facing error below intentionally stays generic.
++            this.#diagnostics?.report({
++                kind: 'error',
++                details: {
++                    createdAt: new Date(),
++                    name: cause.name,
++                    severity: 'fatal',
++                    message: `Failed to read the Strapi data file '${filePath}': ${cause.message}`,
++                    error: cause,
++                },
++            });
+             if (this.options?.encryption?.enabled) {
+                 throw new ProviderInitializationError(`Key is incorrect or the file '${filePath}' is not a valid Strapi data file.`);
+             }
+             throw new ProviderInitializationError(`File '${filePath}' is not a valid Strapi data file.`);
+         }
+-        if (!_class_private_field_loose_base(this, _metadata)[_metadata]) {
++        if (!this.#metadata) {
+             throw new ProviderInitializationError('Could not load metadata from Strapi data file.');
+         }
+     }
++    async #loadMetadata() {
++        const backupStream = await this.#getBackupStream();
++        this.#metadata = await this.#parseJSONFile(backupStream, METADATA_FILE_PATH);
++    }
++    async #loadAssetMetadata(sidecarPath) {
++        const backupStream = await this.#getBackupStream();
++        const filename = path.posix.basename(sidecarPath).replace(/\.json$/, '');
++        return validateAssetMetadata(await this.#parseJSONFile(backupStream, sidecarPath), filename);
++    }
+     async getMetadata() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('getting metadata');
+-        if (!_class_private_field_loose_base(this, _metadata)[_metadata]) {
+-            await _class_private_field_loose_base(this, _loadMetadata)[_loadMetadata]();
+-        }
+-        return _class_private_field_loose_base(this, _metadata)[_metadata] ?? null;
++        this.#reportInfo('getting metadata');
++        if (!this.#metadata) {
++            await this.#loadMetadata();
++        }
++        return this.#metadata ?? null;
+     }
+     async getSchemas() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('getting schemas');
+-        const schemaCollection = await collect(this.createSchemasReadStream());
++        this.#reportInfo('getting schemas');
++        const schemaCollection = await utils.stream.collect(this.createSchemasReadStream());
+         if (isEmpty(schemaCollection)) {
+             throw new ProviderInitializationError('Could not load schemas from Strapi data file.');
+         }
+         // Group schema by UID
+         const schemas = keyBy(schemaCollection, 'uid');
+         // Transform to valid JSON
+-        return schemasToValidJSON(schemas);
++        return utils.schema.schemasToValidJSON(schemas);
+     }
+     async validateStage(stage) {
+         if (stage !== 'assets') {
+@@ -84,358 +112,209 @@
+         }
+         const uploads = new Set();
+         const sidecars = new Map();
+-        const inStream = await _class_private_field_loose_base(this, _getBackupStream)[_getBackupStream]();
+-        await new Promise((resolve, reject)=>{
+-            let activeEntries = 0;
+-            let archiveFinished = false;
+-            let validationError;
+-            const finishWhenIdle = ()=>{
+-                if (!archiveFinished || activeEntries > 0) {
+-                    return;
++        const inStream = await this.#getBackupStream();
++        const archiveEntries = entries(inStream, {
++            filter(entryPath, entry) {
++                if (entry.type !== 'File') {
++                    return false;
+                 }
+-                if (validationError) {
+-                    reject(validationError);
+-                    return;
++                return (isFilePathInDirname('assets/uploads', entryPath) ||
++                    isFilePathInDirname('assets/metadata', entryPath));
++            },
++        });
++        for await (const entry of archiveEntries) {
++            const normalizedPath = unknownPathToPosix(entry.path);
++            const filename = path.basename(normalizedPath);
++            try {
++                if (isFilePathInDirname('assets/uploads', normalizedPath)) {
++                    uploads.add(filename);
++                    await entry.bytes();
+                 }
+-                resolve();
+-            };
+-            pipeline([
+-                inStream,
+-                new Parser({
+-                    filter (filePath, entry) {
+-                        if (!('type' in entry) || entry.type !== 'File') {
+-                            return false;
+-                        }
+-                        return isFilePathInDirname('assets/uploads', filePath) || isFilePathInDirname('assets/metadata', filePath);
+-                    },
+-                    async onReadEntry (entry) {
+-                        activeEntries += 1;
+-                        const normalizedPath = unknownPathToPosix(entry.path);
+-                        const filename = path.basename(normalizedPath);
+-                        try {
+-                            if (isFilePathInDirname('assets/uploads', normalizedPath)) {
+-                                uploads.add(filename);
+-                                entry.resume();
+-                                await finished(entry);
+-                            } else {
+-                                const chunks = [];
+-                                for await (const chunk of entry){
+-                                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+-                                }
+-                                if (filename.endsWith('.json')) {
+-                                    const assetFilename = filename.slice(0, -'.json'.length);
+-                                    sidecars.set(assetFilename, Buffer.concat(chunks));
+-                                }
+-                            }
+-                        } catch (error) {
+-                            const reason = errorMessageFromUnknown(error);
+-                            validationError = new ProviderValidationError(`Asset metadata preflight failed for "${filename}": ${reason}`, {
+-                                error
+-                            });
+-                        } finally{
+-                            activeEntries -= 1;
+-                            finishWhenIdle();
+-                        }
++                else {
++                    const content = Buffer.from(await entry.bytes());
++                    if (filename.endsWith('.json')) {
++                        const assetFilename = filename.slice(0, -'.json'.length);
++                        sidecars.set(assetFilename, content);
+                     }
+-                })
+-            ], (error)=>{
+-                archiveFinished = true;
+-                validationError || (validationError = error ?? undefined);
+-                finishWhenIdle();
+-            });
+-        });
+-        const missingSidecars = [
+-            ...uploads
+-        ].filter((filename)=>!sidecars.has(filename)).sort();
++                }
++            }
++            catch (error) {
++                const reason = errorMessageFromUnknown(error);
++                throw new ProviderValidationError(`Asset metadata preflight failed for "${filename}": ${reason}`, { error });
++            }
++        }
++        const missingSidecars = [...uploads].filter((filename) => !sidecars.has(filename)).sort();
+         if (missingSidecars.length > 0) {
+-            throw new ProviderValidationError(`Asset metadata preflight failed: missing sidecar metadata for ${missingSidecars.map((filename)=>`"${filename}"`).join(', ')}. The destination was not modified; re-export and try again.`);
++            throw new ProviderValidationError(`Asset metadata preflight failed: missing sidecar metadata for ${missingSidecars
++                .map((filename) => `"${filename}"`)
++                .join(', ')}. The destination was not modified; re-export and try again.`);
+         }
+         const metadata = new Map();
+-        for (const filename of uploads){
++        for (const filename of uploads) {
+             try {
+                 metadata.set(filename, validateAssetMetadata(JSON.parse(sidecars.get(filename).toString()), filename));
+-            } catch (error) {
++            }
++            catch (error) {
+                 const reason = errorMessageFromUnknown(error);
+-                throw new ProviderValidationError(`Asset metadata preflight failed for "${filename}.json": ${reason}. The destination was not modified; re-export and try again.`, {
+-                    error
+-                });
+-            }
+-        }
+-        _class_private_field_loose_base(this, _assetMetadata)[_assetMetadata] = metadata;
++                throw new ProviderValidationError(`Asset metadata preflight failed for "${filename}.json": ${reason}. The destination was not modified; re-export and try again.`, { error });
++            }
++        }
++        this.#assetMetadata = metadata;
+     }
+     createEntitiesReadStream() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('creating entities read stream');
+-        return _class_private_field_loose_base(this, _streamJsonlDirectory)[_streamJsonlDirectory]('entities');
++        this.#reportInfo('creating entities read stream');
++        return this.#streamJsonlDirectory('entities');
+     }
+     createSchemasReadStream() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('creating schemas read stream');
+-        return _class_private_field_loose_base(this, _streamJsonlDirectory)[_streamJsonlDirectory]('schemas');
++        this.#reportInfo('creating schemas read stream');
++        return this.#streamJsonlDirectory('schemas');
+     }
+     createLinksReadStream() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('creating links read stream');
+-        return _class_private_field_loose_base(this, _streamJsonlDirectory)[_streamJsonlDirectory]('links');
++        this.#reportInfo('creating links read stream');
++        return this.#streamJsonlDirectory('links');
+     }
+     createConfigurationReadStream() {
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('creating configuration read stream');
++        this.#reportInfo('creating configuration read stream');
+         // NOTE: TBD
+-        return _class_private_field_loose_base(this, _streamJsonlDirectory)[_streamJsonlDirectory]('configuration');
++        return this.#streamJsonlDirectory('configuration');
+     }
+     createAssetsReadStream() {
+-        const outStream = new PassThrough({
+-            objectMode: true
+-        });
+-        _class_private_field_loose_base(this, _reportInfo)[_reportInfo]('creating assets read stream');
+-        _class_private_field_loose_base(this, _pipeAssets)[_pipeAssets](outStream).catch((error)=>{
++        const outStream = new PassThrough({ objectMode: true });
++        this.#reportInfo('creating assets read stream');
++        this.#pipeAssets(outStream).catch((error) => {
+             if (!outStream.destroyed) {
+                 outStream.destroy(errorFromUnknown(error));
+             }
+         });
+         return outStream;
+     }
+-    constructor(options){
+-        Object.defineProperty(this, _reportInfo, {
+-            value: reportInfo
+-        });
+-        Object.defineProperty(this, _endPassThroughWhenTarIdle, {
+-            value: endPassThroughWhenTarIdle
+-        });
+-        Object.defineProperty(this, _loadMetadata, {
+-            value: loadMetadata
+-        });
+-        Object.defineProperty(this, _loadAssetMetadata, {
+-            value: loadAssetMetadata
+-        });
+-        Object.defineProperty(this, _pipeAssets, {
+-            value: pipeAssets
+-        });
+-        Object.defineProperty(this, _getBackupStream, {
+-            value: getBackupStream
+-        });
+-        Object.defineProperty(this, _streamJsonlDirectory, {
+-            value: streamJsonlDirectory
+-        });
+-        Object.defineProperty(this, _pipeJsonlDirectory, {
+-            value: pipeJsonlDirectory
+-        });
+-        // For collecting an entire JSON file then parsing it, not for streaming JSONL
+-        Object.defineProperty(this, _parseJSONFile, {
+-            value: parseJSONFile
+-        });
+-        Object.defineProperty(this, _metadata, {
+-            writable: true,
+-            value: void 0
+-        });
+-        Object.defineProperty(this, _assetMetadata, {
+-            writable: true,
+-            value: void 0
+-        });
+-        Object.defineProperty(this, _diagnostics, {
+-            writable: true,
+-            value: void 0
+-        });
+-        this.type = 'source';
+-        this.name = 'source::local-file';
+-        this.options = options;
+-        const { encryption } = this.options;
+-        if (encryption.enabled && encryption.key === undefined) {
+-            throw new Error('Missing encryption key');
++    async #pipeAssets(outStream) {
++        const inStream = await this.#getBackupStream();
++        const loadAssetMetadata = this.#loadAssetMetadata.bind(this);
++        const assetMetadata = this.#assetMetadata;
++        const archiveEntries = entries(inStream, {
++            // find only files in the assets/uploads folder
++            filter(entryPath, entry) {
++                return entry.type === 'File' && isFilePathInDirname('assets/uploads', entryPath);
++            },
++        });
++        for await (const entry of archiveEntries) {
++            const { path: filePath, size = 0 } = entry;
++            const normalizedPath = unknownPathToPosix(filePath);
++            const file = path.basename(normalizedPath);
++            const metadata = assetMetadata?.get(file) ??
++                (await loadAssetMetadata(`assets/metadata/${file}.json`).catch(() => {
++                    throw new Error(`Failed to read metadata for ${file}`);
++                }));
++            const bodyStream = Readable.fromWeb(entry.body);
++            const asset = {
++                metadata,
++                filename: file,
++                filepath: normalizedPath,
++                stats: { size },
++                stream: bodyStream,
++            };
++            // The body of an entry must be fully consumed before reading the next one: tar skips
++            // whatever is left of it when the iterator moves on.
++            const bodyFinished = finished(bodyStream);
++            try {
++                await write(outStream, asset);
++                await bodyFinished;
++            }
++            catch (error) {
++                bodyStream.destroy();
++                await bodyFinished.catch(() => { });
++                throw error;
++            }
++        }
++        outStream.end();
++    }
++    async #getBackupStream() {
++        const { chain } = await loadStreamDeps();
++        const { file, encryption, compression } = this.options;
++        const streams = [];
++        try {
++            streams.push(fs.createReadStream(file.path));
++        }
++        catch {
++            throw new Error(`Could not read backup file path provided at "${this.options.file.path}"`);
++        }
++        if (encryption.enabled && encryption.key) {
++            streams.push(utils.encryption.createDecryptionCipher(encryption.key));
++        }
++        if (compression.enabled) {
++            streams.push(zip.createGunzip());
++        }
++        return chain(streams);
++    }
++    // `directory` must be posix formatted path
++    #streamJsonlDirectory(directory) {
++        const outStream = new PassThrough({ objectMode: true });
++        this.#pipeJsonlDirectory(outStream, directory).catch((error) => {
++            if (!outStream.destroyed) {
++                outStream.destroy(errorFromUnknown(error));
++            }
++        });
++        return outStream;
++    }
++    async #pipeJsonlDirectory(outStream, directory) {
++        const { chain, parser } = await loadStreamDeps();
++        const inStream = await this.#getBackupStream();
++        const archiveEntries = entries(inStream, {
++            filter(entryPath, entry) {
++                return entry.type === 'File' && isFilePathInDirname(directory, entryPath);
++            },
++        });
++        for await (const entry of archiveEntries) {
++            const transforms = [
++                // JSONL parser to read the data chunks one by one (line by line)
++                parser(),
++                // The JSONL parser returns each line as key/value
++                (line) => line.value,
++            ];
++            const stream = chain(transforms);
++            const bodyStream = Readable.fromWeb(entry.body);
++            bodyStream.on('error', (error) => stream.destroy(error));
++            bodyStream.pipe(stream);
++            try {
++                for await (const chunk of stream) {
++                    await write(outStream, chunk);
++                }
++            }
++            catch (e) {
++                bodyStream.destroy();
++                stream.destroy();
++                throw new ProviderTransferError(`Error parsing backup files from backup file ${entry.path}: ${errorMessageFromUnknown(e)}`, {
++                    details: {
++                        error: e,
++                    },
++                });
++            }
++        }
++        outStream.end();
++    }
++    // For collecting an entire JSON file then parsing it, not for streaming JSONL
++    async #parseJSONFile(fileStream, filePath) {
++        const archiveEntries = entries(fileStream, {
++            /**
++             * Filter the parsed entries to only keep the one that matches the given filepath
++             */
++            filter(entryPath, entry) {
++                return entry.type === 'File' && isPathEquivalent(entryPath, filePath);
++            },
++        });
++        const entry = await archiveEntries.next();
++        // If there is no matching entry, then the file doesn't exist
++        if (entry.done) {
++            throw new Error(`File "${filePath}" not found`);
++        }
++        try {
++            // Read the whole body, then parse it as JSON
++            return JSON.parse(await entry.value.text());
++        }
++        finally {
++            // Stop reading the archive once the file has been found
++            await archiveEntries.return?.();
+         }
+     }
+ }
+-function reportInfo(message) {
+-    _class_private_field_loose_base(this, _diagnostics)[_diagnostics]?.report({
+-        details: {
+-            createdAt: new Date(),
+-            message,
+-            origin: 'file-source-provider'
+-        },
+-        kind: 'info'
+-    });
+-}
+-function endPassThroughWhenTarIdle(outStream, activeAsyncEntries, err) {
+-    if (err) {
+-        outStream.destroy(err);
+-        return;
+-    }
+-    const tick = ()=>{
+-        if (activeAsyncEntries() === 0) {
+-            outStream.end();
+-        } else {
+-            setImmediate(tick);
+-        }
+-    };
+-    tick();
+-}
+-async function loadMetadata() {
+-    const backupStream = await _class_private_field_loose_base(this, _getBackupStream)[_getBackupStream]();
+-    _class_private_field_loose_base(this, _metadata)[_metadata] = await _class_private_field_loose_base(this, _parseJSONFile)[_parseJSONFile](backupStream, METADATA_FILE_PATH);
+-}
+-async function loadAssetMetadata(sidecarPath) {
+-    const backupStream = await _class_private_field_loose_base(this, _getBackupStream)[_getBackupStream]();
+-    const filename = path.posix.basename(sidecarPath).replace(/\.json$/, '');
+-    return validateAssetMetadata(await _class_private_field_loose_base(this, _parseJSONFile)[_parseJSONFile](backupStream, sidecarPath), filename);
+-}
+-async function pipeAssets(outStream) {
+-    const inStream = await _class_private_field_loose_base(this, _getBackupStream)[_getBackupStream]();
+-    const loadAssetMetadata = _class_private_field_loose_base(this, _loadAssetMetadata)[_loadAssetMetadata].bind(this);
+-    const assetMetadata = _class_private_field_loose_base(this, _assetMetadata)[_assetMetadata];
+-    let activeAsyncEntries = 0;
+-    const runReadEntry = async (fn)=>{
+-        activeAsyncEntries += 1;
+-        try {
+-            await fn();
+-        } finally{
+-            activeAsyncEntries -= 1;
+-        }
+-    };
+-    pipeline([
+-        inStream,
+-        new Parser({
+-            // find only files in the assets/uploads folder
+-            filter (filePath, entry) {
+-                if (!('type' in entry) || entry.type !== 'File') {
+-                    return false;
+-                }
+-                return isFilePathInDirname('assets/uploads', filePath);
+-            },
+-            async onReadEntry (entry) {
+-                await runReadEntry(async ()=>{
+-                    const { path: filePath, size = 0 } = entry;
+-                    const normalizedPath = unknownPathToPosix(filePath);
+-                    const file = path.basename(normalizedPath);
+-                    const metadata = assetMetadata?.get(file) ?? await loadAssetMetadata(`assets/metadata/${file}.json`).catch(()=>{
+-                        throw new Error(`Failed to read metadata for ${file}`);
+-                    });
+-                    const asset = {
+-                        metadata,
+-                        filename: file,
+-                        filepath: normalizedPath,
+-                        stats: {
+-                            size
+-                        },
+-                        stream: entry
+-                    };
+-                    await write(outStream, asset);
+-                });
+-            }
+-        })
+-    ], (err)=>_class_private_field_loose_base(this, _endPassThroughWhenTarIdle)[_endPassThroughWhenTarIdle](outStream, ()=>activeAsyncEntries, err));
+-}
+-async function getBackupStream() {
+-    const { chain } = await loadStreamDeps();
+-    const { file, encryption, compression } = this.options;
+-    const streams = [];
+-    try {
+-        streams.push(fs__default.createReadStream(file.path));
+-    } catch  {
+-        throw new Error(`Could not read backup file path provided at "${this.options.file.path}"`);
+-    }
+-    if (encryption.enabled && encryption.key) {
+-        streams.push(createDecryptionCipher(encryption.key));
+-    }
+-    if (compression.enabled) {
+-        streams.push(zip.createGunzip());
+-    }
+-    return chain(streams);
+-}
+-function streamJsonlDirectory(directory) {
+-    const outStream = new PassThrough({
+-        objectMode: true
+-    });
+-    _class_private_field_loose_base(this, _pipeJsonlDirectory)[_pipeJsonlDirectory](outStream, directory).catch((error)=>{
+-        if (!outStream.destroyed) {
+-            outStream.destroy(errorFromUnknown(error));
+-        }
+-    });
+-    return outStream;
+-}
+-async function pipeJsonlDirectory(outStream, directory) {
+-    const { chain, parser } = await loadStreamDeps();
+-    const inStream = await _class_private_field_loose_base(this, _getBackupStream)[_getBackupStream]();
+-    let activeAsyncEntries = 0;
+-    const runReadEntry = async (fn)=>{
+-        activeAsyncEntries += 1;
+-        try {
+-            await fn();
+-        } finally{
+-            activeAsyncEntries -= 1;
+-        }
+-    };
+-    pipeline([
+-        inStream,
+-        new Parser({
+-            filter (filePath, entry) {
+-                if (!('type' in entry) || entry.type !== 'File') {
+-                    return false;
+-                }
+-                return isFilePathInDirname(directory, filePath);
+-            },
+-            async onReadEntry (entry) {
+-                await runReadEntry(async ()=>{
+-                    const transforms = [
+-                        // JSONL parser to read the data chunks one by one (line by line)
+-                        parser(),
+-                        // The JSONL parser returns each line as key/value
+-                        (line)=>line.value
+-                    ];
+-                    const stream = chain(transforms);
+-                    entry.pipe(stream);
+-                    try {
+-                        for await (const chunk of stream){
+-                            await write(outStream, chunk);
+-                        }
+-                    } catch (e) {
+-                        outStream.destroy(new ProviderTransferError(`Error parsing backup files from backup file ${entry.path}: ${errorMessageFromUnknown(e)}`, {
+-                            details: {
+-                                error: e
+-                            }
+-                        }));
+-                    }
+-                });
+-            }
+-        })
+-    ], (err)=>_class_private_field_loose_base(this, _endPassThroughWhenTarIdle)[_endPassThroughWhenTarIdle](outStream, ()=>activeAsyncEntries, err));
+-}
+-async function parseJSONFile(fileStream, filePath) {
+-    return new Promise((resolve, reject)=>{
+-        pipeline([
+-            fileStream,
+-            // Custom backup archive parsing
+-            new Parser({
+-                /**
+-             * Filter the parsed entries to only keep the one that matches the given filepath
+-             */ filter (entryPath, entry) {
+-                    if (!('type' in entry) || entry.type !== 'File') {
+-                        return false;
+-                    }
+-                    return isPathEquivalent(entryPath, filePath);
+-                },
+-                async onReadEntry (entry) {
+-                    // Collect all the content of the entry stream (ReadEntry has no .collect() in tar v7)
+-                    const chunks = [];
+-                    for await (const chunk of entry){
+-                        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+-                    }
+-                    try {
+-                        // Parse from buffer array to string to JSON
+-                        const parsedContent = JSON.parse(Buffer.concat(chunks).toString());
+-                        // Resolve the Promise with the parsed content
+-                        resolve(parsedContent);
+-                    } catch (e) {
+-                        reject(e);
+-                    } finally{
+-                        // Cleanup (close the stream associated to the entry)
+-                        entry.destroy();
+-                    }
+-                }
+-            })
+-        ], ()=>{
+-            // If the promise hasn't been resolved and we've parsed all
+-            // the archive entries, then the file doesn't exist
+-            reject(new Error(`File "${filePath}" not found`));
+-        });
+-    });
+-}
+-
+-export { createLocalFileSourceProvider };
+-//# sourceMappingURL=index.mjs.map
