@@ -21,7 +21,7 @@ for app in cms backend; do
     --file "docker/${app}/Dockerfile.release" --tag "$image" .
   [[ "$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')" == linux/arm64 ]]
   docker run --rm --platform linux/arm64 --network none --entrypoint node \
-    "$image" -e '
+    "$image" --experimental-transform-types -e '
       const assert = require("node:assert/strict")
       const fs = require("node:fs")
       const [app, pinned] = process.argv.slice(1)
@@ -31,6 +31,12 @@ for app in cms backend; do
         : ["public/admin/index.html", "medusa-config.js"]
       assert.equal(process.versions.node, pinned)
       for (const path of built) assert.ok(fs.statSync(path).size > 0, path)
+      if (app === "backend") {
+        import("file:///opt/packages/shared-utils/src/index.ts").then(({ getPromotionSavingsRows }) => {
+          assert.equal(typeof getPromotionSavingsRows, "function")
+          console.log("backend image: native loader resolves promotion savings")
+        }).catch(error => { console.error(error); process.exitCode = 1 })
+      }
       console.log(app + " image: arm64, Node " + process.versions.node + ", built Admin and app artifacts present")
     ' "$app" "$node_version"
 done

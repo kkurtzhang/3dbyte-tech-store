@@ -1,4 +1,4 @@
-import { getPromotionSavingsRows } from "../promotion-savings"
+import { getPromotionSavingsRows } from "../index"
 
 const base = { currencyCode: "aud", discountTotal: 18.475 }
 
