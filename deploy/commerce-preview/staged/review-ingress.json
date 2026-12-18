@@ -1,0 +1,27 @@
+{
+  "services": {
+    "storefront": {
+      "environment": {
+        "COMMERCE_PREVIEW_BROWSE_INGRESS": "false",
+        "COMMERCE_PREVIEW_REVIEW_INGRESS": "true",
+        "NEXT_PUBLIC_STRIPE_KEY": ""
+      },
+      "build": {
+        "args": {
+          "NEXT_PUBLIC_STRIPE_KEY": ""
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:3000/api/health', { signal: AbortSignal.timeout(4000) }).then(async (r) => process.exit(r.ok && (await r.json()).service === 'storefront' ? 0 : 1)).catch(() => process.exit(1))\""
+        ]
+      }
+    },
+    "medusa": {
+      "environment": {
+        "FILAMENT_BULK_CATALOG": "${PREVIEW_FILAMENT_BULK_CATALOG:?Set audited preview-only filament catalogue}"
+      }
+    }
+  }
+}

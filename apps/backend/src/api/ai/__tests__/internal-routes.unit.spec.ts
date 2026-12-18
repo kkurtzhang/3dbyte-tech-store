@@ -641,7 +641,7 @@ describe("internal AI routes", () => {
 
   it("returns shipping estimates for proved destination and variants", async () => {
     productGraph.mockResolvedValue({
-      data: [{ id: "var_123", weight: 0.4 }],
+      data: [{ id: "var_123", weight: 0.4, width: 10, height: 12, length: 13 }],
     });
     karrioFetchRates.mockResolvedValue({
       rates: [
@@ -660,7 +660,7 @@ describe("internal AI routes", () => {
 
     await shippingEstimatePOST(
       createRequest({
-        items: [{ variantId: "var_123", quantity: 2 }],
+        items: [{ variantId: "var_123", quantity: 1 }],
         destination: {
           city: "Hobart",
           postalCode: "7000",

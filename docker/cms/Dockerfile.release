@@ -3,7 +3,7 @@
 ARG TARGETPLATFORM=linux/arm64
 ARG PNPM_VERSION=10.32.1
 
-FROM --platform=${TARGETPLATFORM} node:22-alpine
+FROM --platform=${TARGETPLATFORM} node:22.22.1-alpine
 ARG PNPM_VERSION
 
 RUN apk update && apk add --no-cache \

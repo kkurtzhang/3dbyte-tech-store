@@ -7,7 +7,12 @@ import {
 } from "@medusajs/framework/utils";
 import { customSchema } from "./src/custom-index-schema";
 import { generateOrderCustomDisplayId } from "./src/lib/order-display-id";
-import { buildMedusaHttpConfig } from "./src/lib/medusa-runtime-config";
+import {
+  buildMedusaHttpConfig,
+  isCommercePreview,
+  getMedusaStripeOptions,
+  getPreviewStripeEventBusOptions,
+} from "./src/lib/medusa-runtime-config";
 import { getAdminFeedNotificationProvider } from "./src/modules/admin-feed-notification/config";
 import { getMaildevNotificationProvider } from "./src/modules/maildev-notification/config";
 import { getResendNotificationProvider } from "./src/modules/resend-notification/config";
@@ -15,8 +20,13 @@ import { getResendNotificationProvider } from "./src/modules/resend-notification
 loadEnv(process.env.NODE_ENV || "development", process.cwd());
 
 const maildevNotificationProvider = getMaildevNotificationProvider();
-const emailNotificationProvider =
-  getResendNotificationProvider() || maildevNotificationProvider;
+const emailNotificationProvider = isCommercePreview()
+  ? {
+      resolve: "./src/modules/preview-mail-notification",
+      id: "preview-mail",
+      options: { channels: ["email"] },
+    }
+  : getResendNotificationProvider() || maildevNotificationProvider;
 const notificationProviders = [
   getAdminFeedNotificationProvider(),
   ...(emailNotificationProvider ? [emailNotificationProvider] : []),
@@ -46,6 +56,8 @@ const authProviders = [
 ];
 
 const medusaHttpConfig = buildMedusaHttpConfig();
+const stripe = getMedusaStripeOptions();
+const sandboxEventBus = getPreviewStripeEventBusOptions();
 
 module.exports = defineConfig({
   projectConfig: {
@@ -61,6 +73,10 @@ module.exports = defineConfig({
     backendUrl: process.env.MEDUSA_BACKEND_URL,
   },
   modules: [
+    ...(sandboxEventBus ? [{
+      resolve: "@medusajs/medusa/event-bus-redis",
+      options: sandboxEventBus,
+    }] : []),
     {
       resolve: "@medusajs/medusa/locking",
       options: { providers: [{ resolve: "@medusajs/medusa/locking-postgres", id: "locking-postgres", is_default: true }] },
@@ -215,16 +231,13 @@ module.exports = defineConfig({
     {
       resolve: "@medusajs/payment",
       options: {
-        providers: [
+        providers: stripe ? [
           {
             resolve: "@medusajs/payment-stripe",
             id: "stripe",
-            options: {
-              apiKey: process.env.STRIPE_SECRET_KEY,
-              webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
-            },
+            options: stripe,
           },
-        ],
+        ] : [],
       },
     },
     // {

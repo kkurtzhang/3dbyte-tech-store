@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { isPreviewBrowseIngress } from "@/lib/commerce-preview/browse-ingress";
 import { searchProducts } from "@/lib/search/products";
 
 // Force dynamic rendering to prevent caching
@@ -87,6 +89,8 @@ function buildPaginationUrl(
 }
 
 export default async function ShopPage({ searchParams }: ShopPageProps) {
+  if (isPreviewBrowseIngress(process.env)) redirect("/search");
+
   const params = await searchParams;
 
   const page = Number(params.page) || 1;

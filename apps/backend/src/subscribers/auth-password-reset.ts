@@ -1,6 +1,7 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
 
 import { renderCustomerPasswordResetEmail } from "../emails/renderers/customer-password-reset";
+import { isCommercePreview } from "../lib/medusa-runtime-config";
 import { resolveSenderProfileFromContainer } from "../lib/email-settings/sender-profiles";
 
 type AuthPasswordResetEvent = {
@@ -63,7 +64,7 @@ export default async function authPasswordResetHandler({
   event: { data },
   container,
 }: SubscriberArgs<AuthPasswordResetEvent>) {
-  if (data.actor_type !== "customer") {
+  if (isCommercePreview() || data.actor_type !== "customer") {
     return;
   }
 

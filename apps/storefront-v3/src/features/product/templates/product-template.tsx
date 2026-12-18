@@ -62,7 +62,11 @@ export function ProductTemplate({
     history: "replace",
   })
 
-  const [options, setOptions] = useState<Record<string, string>>({})
+  const [optionDraft, setOptionDraft] = useState<{
+    productId: string
+    queryVariantId: string | null
+    options: Record<string, string>
+  } | null>(null)
   const { addToRecentlyViewed } = useRecentlyViewed()
 
   // Track product views - only add once per visit using a ref
@@ -74,45 +78,33 @@ export function ProductTemplate({
     }
   }, [product.id, addToRecentlyViewed])
 
-  // Derive selected variant from URL or default to first
-  const selectedVariant = useMemo(() => {
-    if (variantId && product.variants) {
-      return product.variants.find((v) => v.id === variantId)
-    }
-    return undefined
-  }, [product.variants, variantId])
+  const queryVariant = variantId === null
+    ? product.variants?.[0]
+    : product.variants?.find((variant) => variant.id === variantId)
+  const queryVariantId = variantId ?? queryVariant?.id ?? null
+  const currentDraft = optionDraft?.productId === product.id &&
+    optionDraft.queryVariantId === queryVariantId ? optionDraft : null
+  const selectedVariant = currentDraft ? undefined : queryVariant
+  const options = currentDraft?.options ?? getVariantOptionsMap(queryVariant)
 
-  // Initialize or Sync options when selectedVariant changes
-  // This handles both initial load (from URL) and navigation updates
+  // A bare URL keeps the existing default. An explicit unknown ID never defaults.
   useEffect(() => {
-    if (!product.variants || product.variants.length === 0) return
-
-    if (selectedVariant) {
-      const nextOptions = getVariantOptionsMap(selectedVariant)
-      setOptions((currentOptions) => {
-        if (JSON.stringify(currentOptions) === JSON.stringify(nextOptions)) {
-          return currentOptions
-        }
-
-        return nextOptions
-      })
-      return
+    if (variantId === null && queryVariant) {
+      void setVariantId(queryVariant.id)
     }
+  }, [queryVariant, variantId, setVariantId])
 
-    if (!variantId) {
-      const firstVariant = product.variants[0]
-      setVariantId(firstVariant.id)
-    }
-  }, [product.variants, selectedVariant, variantId, setVariantId])
-
-  const handleVariantChange = (variant: MedusaProductVariant | undefined) => {
-    if (variant) {
-      setVariantId(variant.id)
-    } else {
-      setVariantId(null)
-    }
+  const handleOptionsChange = (nextOptions: Record<string, string>) => {
+    setOptionDraft({ productId: product.id, queryVariantId, options: nextOptions })
   }
 
+  const handleVariantChange = (variant: MedusaProductVariant | undefined) => {
+    // Keep unresolvable combinations visible without replacing the last good URL.
+    if (variant) {
+      setOptionDraft(null)
+      void setVariantId(variant.id)
+    }
+  }
 
   const breadcrumbs = useMemo(
     () => buildProductBreadcrumbs(product, sourceContext),
@@ -154,7 +146,7 @@ export function ProductTemplate({
                 selectedVariant={selectedVariant}
                 onVariantChange={handleVariantChange}
                 options={options}
-                setOptions={setOptions}
+                setOptions={handleOptionsChange}
                 bundleProduct={bundleProduct}
                 availableInBundles={availableInBundles}
              />

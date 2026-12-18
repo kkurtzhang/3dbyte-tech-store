@@ -1,12 +1,14 @@
 import { render, screen, waitFor, renderHook, act } from "@testing-library/react"
 import { CartProvider, useCart } from "../cart-context"
 import * as cartApi from "@/lib/medusa/cart"
+import { addFilamentMixAction } from "@/app/actions/filament-mix"
+import { createShoppingCartAction } from "@/app/actions/cart"
+import { reviewCartAction } from "@/app/actions/review-cart"
 import { getPricingContextAction } from "@/app/actions/regions"
 import type { StoreCart } from "@medusajs/types"
 
 // Mock the cart API functions
 jest.mock("@/lib/medusa/cart", () => ({
-  createCart: jest.fn(),
   getCart: jest.fn(),
   addToCart: jest.fn(),
   addBundleToCart: jest.fn(),
@@ -16,6 +18,15 @@ jest.mock("@/lib/medusa/cart", () => ({
   deleteLineItem: jest.fn(),
   removeBundleFromCart: jest.fn(),
 }))
+
+jest.mock("@/app/actions/filament-mix", () => ({
+  addFilamentMixAction: jest.fn(),
+}))
+
+jest.mock("@/app/actions/cart", () => ({ createShoppingCartAction: jest.fn() }))
+
+// The browser calls a server action here, not the Medusa SDK directly.
+jest.mock("@/app/actions/review-cart", () => ({ reviewCartAction: jest.fn() }))
 
 jest.mock("@/app/actions/regions", () => ({
   getPricingContextAction: jest.fn(),
@@ -83,6 +94,15 @@ describe("CartProvider", () => {
     ;(cartApi.ensureCartPricingContext as jest.Mock).mockImplementation(
       ({ cart }) => Promise.resolve(cart)
     )
+  })
+
+  it("loads the preview cart through the review server action, not the normal cart API", async () => {
+    jest.mocked(reviewCartAction).mockResolvedValueOnce(createMockCart({ id: "cart_review" }))
+    render(<CartProvider reviewMode><TestComponent /></CartProvider>)
+
+    await waitFor(() => expect(screen.getByTestId("cart-id")).toHaveTextContent("cart_review"))
+    expect(reviewCartAction).toHaveBeenCalledWith({ op: "read" })
+    expect(cartApi.getCart).not.toHaveBeenCalled()
   })
 
   describe("initialization", () => {
@@ -176,7 +196,7 @@ describe("CartProvider", () => {
     it("creates cart and adds item", async () => {
       const mockCart = createMockCart()
       const cartWithItem = createMockCart({ items: [{ id: "line_1" } as any] })
-      ;(cartApi.createCart as jest.Mock).mockResolvedValue(mockCart)
+      ;(createShoppingCartAction as jest.Mock).mockResolvedValue(mockCart)
       ;(cartApi.addToCart as jest.Mock).mockResolvedValue(cartWithItem)
 
       const { result } = renderHook(() => useCart(), {
@@ -193,7 +213,8 @@ describe("CartProvider", () => {
         await result.current.addItem("variant_1", 1)
       })
 
-      expect(cartApi.createCart).toHaveBeenCalledWith("reg_au")
+      expect(createShoppingCartAction).toHaveBeenCalledWith()
+      expect(localStorage.getItem("_medusa_cart_id")).toBe("cart_123")
       expect(cartApi.addToCart).toHaveBeenCalledWith({
         cartId: "cart_123",
         variantId: "variant_1",
@@ -202,13 +223,41 @@ describe("CartProvider", () => {
     })
   })
 
+  it("keeps an unconfirmed selection's operation after a reload, then clears it on success", async () => {
+    const pending = new Map<string, string>()
+    Object.defineProperty(window, "sessionStorage", { value: {
+      getItem: (key: string) => pending.get(key) ?? null,
+      setItem: (key: string, value: string) => pending.set(key, value),
+      removeItem: (key: string) => pending.delete(key),
+    } })
+    const existing = createMockCart()
+    localStorage.setItem("_medusa_cart_id", existing.id)
+    ;(cartApi.getCart as jest.Mock).mockResolvedValue(existing)
+    const add = addFilamentMixAction as jest.Mock
+    add.mockResolvedValueOnce({ success: false }).mockResolvedValue({ success: true })
+    const items = [{ variant_id: "variant_test", quantity: 1 }, { variant_id: "variant_blue", quantity: 2 }]
+    const first = renderHook(() => useCart(), { wrapper: CartProvider })
+    await waitFor(() => expect(first.result.current.isLoading).toBe(false))
+    await act(async () => {
+      await expect(first.result.current.addFilamentMix(items)).rejects.toThrow()
+    })
+    first.unmount()
+    const second = renderHook(() => useCart(), { wrapper: CartProvider })
+    await waitFor(() => expect(second.result.current.isLoading).toBe(false))
+    await act(async () => second.result.current.addFilamentMix([...items].reverse()))
+    await act(async () => second.result.current.addFilamentMix(items))
+    expect(add.mock.calls[0][2]).toBe(add.mock.calls[1][2])
+    expect(add.mock.calls[2][2]).not.toBe(add.mock.calls[1][2])
+    expect(createShoppingCartAction).not.toHaveBeenCalled()
+  })
+
   describe("addBundle", () => {
     it("creates cart and adds a bundle", async () => {
       const mockCart = createMockCart()
       const cartWithBundle = createMockCart({
         items: [{ id: "bundle_line_1" } as any, { id: "bundle_line_2" } as any],
       })
-      ;(cartApi.createCart as jest.Mock).mockResolvedValue(mockCart)
+      ;(createShoppingCartAction as jest.Mock).mockResolvedValue(mockCart)
       ;(cartApi.addBundleToCart as jest.Mock).mockResolvedValue(cartWithBundle)
 
       const { result } = renderHook(() => useCart(), {

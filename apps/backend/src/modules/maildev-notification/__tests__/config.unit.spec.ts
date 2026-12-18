@@ -1,6 +1,13 @@
 import { getMaildevNotificationProvider } from "../config";
 
 describe("getMaildevNotificationProvider", () => {
+  it("does not register Maildev in commerce preview", () => {
+    expect(getMaildevNotificationProvider({
+      APP_ENV: "commerce-preview",
+      MAILDEV_ENABLED: "true", MAILDEV_SMTP_HOST: "smoke.invalid",
+    })).toBeUndefined();
+  });
+
   it("enables MailDev by default in development with the shared dev host", () => {
     const provider = getMaildevNotificationProvider({
       NODE_ENV: "development",

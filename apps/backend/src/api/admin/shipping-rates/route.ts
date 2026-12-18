@@ -6,6 +6,7 @@ import {
   buildShipperAddress,
   buildRecipientAddress,
   buildParcelsFromItems,
+  KarrioPackingUnavailable,
 } from "../../../modules/karrio/utils";
 
 export const POST = async (
@@ -74,6 +75,9 @@ export const POST = async (
 
     res.json({ rates });
   } catch (error) {
+    if (error instanceof KarrioPackingUnavailable) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, error.message);
+    }
     if (error instanceof MedusaError) {
       throw error;
     }

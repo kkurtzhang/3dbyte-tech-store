@@ -102,6 +102,53 @@ describe("SearchPage", () => {
     )
   })
 
+  it("uses indexed preview stock locally without requesting unavailable upstream facets", async () => {
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      APP_ENV: "commerce-preview",
+      COMMERCE_PREVIEW_BROWSE_INGRESS: "true",
+    })
+    try {
+      const { products } = await searchProducts()
+      mockSearchProducts.mockResolvedValue({
+        products: [{ ...products[0], handle: "commerce-preview-smoke", in_stock: false }],
+        totalCount: 1,
+        facets: {},
+      })
+      render(await SearchPage({ searchParams: Promise.resolve({ q: "preview filament", inStock: "true" }) }))
+
+      expect(mockSearchProducts).toHaveBeenLastCalledWith(expect.objectContaining({
+        query: "preview filament",
+        includeFacets: false,
+        filters: undefined,
+        sort: undefined,
+      }))
+      expect(screen.queryByText("Search filters")).not.toBeInTheDocument()
+      expect(screen.getByTestId("initial-hits")).toHaveTextContent("[]")
+      expect(screen.getByRole("link", { name: "All preview products" })).toHaveAttribute(
+        "href", "/search?q=preview+filament",
+      )
+    } finally {
+      jest.restoreAllMocks()
+    }
+  })
+
+  it("shows a finite error state if the preview catalogue is unavailable", async () => {
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      APP_ENV: "commerce-preview",
+      COMMERCE_PREVIEW_BROWSE_INGRESS: "true",
+    })
+    try {
+      mockSearchProducts.mockResolvedValue({ products: [], totalCount: 0, facets: {}, error: true })
+      render(await SearchPage({ searchParams: Promise.resolve({ q: "preview" }) }))
+      expect(screen.getByText("Filters are temporarily unavailable.")).toBeVisible()
+      expect(screen.queryByText("Search filters")).not.toBeInTheDocument()
+    } finally {
+      jest.restoreAllMocks()
+    }
+  })
+
   it("uses the search term in page metadata", async () => {
     await expect(
       generateMetadata({

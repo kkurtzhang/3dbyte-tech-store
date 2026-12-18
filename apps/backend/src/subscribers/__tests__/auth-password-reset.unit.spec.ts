@@ -83,6 +83,17 @@ describe("auth password reset subscriber", () => {
     );
   });
 
+  it("does not render or deliver a password reset email in commerce preview", async () => {
+    process.env.APP_ENV = "commerce-preview";
+    const container = { resolve: jest.fn() };
+    await passwordResetHandler({
+      event: { data: { actor_type: "customer", entity_id: "preview@example.invalid", token: "synthetic" } },
+      container,
+    } as never);
+    expect(container.resolve).not.toHaveBeenCalled();
+    expect(mockedRenderCustomerPasswordResetEmail).not.toHaveBeenCalled();
+  });
+
   it("ignores non-customer password reset events", async () => {
     const notificationModule = {
       createNotifications: jest.fn(),

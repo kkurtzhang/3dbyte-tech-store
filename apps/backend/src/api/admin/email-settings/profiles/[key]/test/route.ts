@@ -1,5 +1,6 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
+import { isCommercePreview } from "../../../../../../lib/medusa-runtime-config";
 
 import {
   EMAIL_SETTINGS_MODULE,
@@ -23,6 +24,10 @@ export const POST = async (
     return res.status(404).json({
       message: `Unsupported email sender profile: ${key}`,
     });
+  }
+
+  if (isCommercePreview()) {
+    return res.status(400).json({ message: "Email delivery is disabled in commerce preview." });
   }
 
   if (!process.env.RESEND_API_KEY?.trim()) {

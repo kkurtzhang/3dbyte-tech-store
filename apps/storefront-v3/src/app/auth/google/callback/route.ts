@@ -1,3 +1,4 @@
+import { GRANT_COOKIE, shoppingProof } from "@/lib/medusa/shopping-proof.server"
 import { NextResponse } from "next/server"
 
 import {
@@ -263,16 +264,17 @@ async function linkGoogleCustomerContext({
   }
 
   try {
-    await fetch(
+    const attached = await fetch(
       `${medusaBaseUrl}/store/carts/${encodeURIComponent(cartId)}/customer`,
       {
         method: "POST",
-        headers,
+        headers: { ...headers, ...shoppingProof(getCookieValue(cookieHeader, GRANT_COOKIE) ?? undefined, cartId, "transfer") },
         cache: "no-store",
       },
     )
-  } catch (error) {
-    console.warn("Failed to attach cart after Google login:", error)
+    return attached.ok
+  } catch {
+    return false
   }
 }
 
@@ -388,7 +390,7 @@ export async function GET(request: Request) {
       }
     }
 
-    await linkGoogleCustomerContext({
+    const attached = await linkGoogleCustomerContext({
       medusaBaseUrl,
       token: sessionToken,
       cookieHeader,
@@ -398,6 +400,7 @@ export async function GET(request: Request) {
         ? buildGoogleStatusRedirect(requestUrl, redirectPath, "connected")
         : buildStorefrontRedirect(requestUrl, redirectPath),
     )
+    if (attached) response.cookies.delete(GRANT_COOKIE)
     setCustomerSessionCookies(response, sessionToken)
     if (reauthToken) {
       response.cookies.set(

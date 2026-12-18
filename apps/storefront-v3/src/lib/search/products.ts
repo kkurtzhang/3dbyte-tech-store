@@ -37,6 +37,8 @@ export interface ProductSearchParams {
   sort?: "newest" | "price-asc" | "price-desc"
   /** Region-derived pricing context */
   pricing?: Partial<PricingContext>
+  /** Disable facets when an index does not guarantee filterable attributes. */
+  includeFacets?: boolean
   /** Filter options */
   filters?: {
     /** Multiple category IDs (OR within) */
@@ -338,7 +340,7 @@ function deEmphasizeBundleRanking(products: ProductHit[]): ProductHit[] {
 export async function searchProducts(
   params: ProductSearchParams = {}
 ): Promise<ProductSearchResult> {
-  const { query = "", page = 1, limit = 20, sort } = params
+  const { query = "", page = 1, limit = 20, sort, includeFacets = true } = params
   const { minDiscount, maxDiscount } = params.filters || {}
   const currencyCode =
     normalizeCurrencyCode(params.pricing?.currency_code) ?? DEFAULT_CURRENCY_CODE
@@ -373,12 +375,12 @@ export async function searchProducts(
         offset,
         filter: filters.length > 0 ? filters.join(" AND ") : undefined,
         sort: sortArray,
-        facets: buildFacetRequest(),
+        ...(includeFacets ? { facets: buildFacetRequest() } : {}),
       })
     } catch (error) {
       const unsupportedFacet = getUnsupportedFacet(error)
 
-      if (!unsupportedFacet || !FACETS_TO_REQUEST.includes(unsupportedFacet)) {
+      if (!includeFacets || !unsupportedFacet || !FACETS_TO_REQUEST.includes(unsupportedFacet)) {
         throw error
       }
 

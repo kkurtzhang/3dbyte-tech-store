@@ -192,6 +192,28 @@ describe("DeliveryStep", () => {
     expect(screen.getByText("Continue to Payment")).toBeDisabled()
   })
 
+  it("shows the packing quote requirement without a shippable option", async () => {
+    mockGetShippingOptionsAction.mockResolvedValue({ success: false, error: "Unable to calculate postage", options: [] })
+    mockGetLiveShippingRatesAction.mockResolvedValue({
+      success: false, rates: [], packingQuoteRequired: true, error: "Delivery needs a packing quote for these items.",
+    })
+    render(<DeliveryStep {...defaultProps} />)
+    expect(await screen.findByText("Delivery needs a packing quote for these items.")).toBeInTheDocument()
+    expect(screen.getByText("Continue to Payment")).toBeDisabled()
+  })
+
+  it("preserves the separately configured flat shipping option for a bundle when Karrio needs a packing quote", async () => {
+    mockGetShippingOptionsAction.mockResolvedValue({
+      success: true, options: [{ id: "fixed-bundle", name: "Fixed Bundle Shipping", price_type: "flat", amount: 22 }],
+    } as never)
+    mockGetLiveShippingRatesAction.mockResolvedValue({
+      success: false, rates: [], packingQuoteRequired: true, error: "Delivery needs a packing quote for these items.",
+    })
+    render(<DeliveryStep {...defaultProps} />)
+    expect(await screen.findByText("Fixed Bundle Shipping")).toBeInTheDocument()
+    expect(screen.getByText("Continue to Payment")).toBeEnabled()
+  })
+
   it("shows an error on API exception", async () => {
     mockGetShippingOptionsAction.mockRejectedValue(new Error("API Error"))
 

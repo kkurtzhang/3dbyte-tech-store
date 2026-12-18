@@ -6,10 +6,10 @@ import {
 import {
   acquireLockStep,
   releaseLockStep,
-  updateLineItemsStep,
   useQueryGraphStep,
 } from "@medusajs/medusa/core-flows";
 import { buildBundleLineItemUpdates } from "./utils/build-bundle-line-item-updates";
+import { updateBundleCartLinesWorkflow } from "./update-bundle-cart-lines";
 
 type UpdateBundleInCartWorkflowInput = {
   bundle_id: string;
@@ -20,6 +20,12 @@ type UpdateBundleInCartWorkflowInput = {
 export const updateBundleInCartWorkflow = createWorkflow(
   "update-bundle-in-cart",
   ({ bundle_id, cart_id, quantity }: UpdateBundleInCartWorkflowInput) => {
+    acquireLockStep({
+      key: cart_id,
+      timeout: 2,
+      ttl: 10,
+    });
+
     const { data: carts } = useQueryGraphStep({
       entity: "cart",
       fields: ["*", "items.*"],
@@ -46,15 +52,8 @@ export const updateBundleInCartWorkflow = createWorkflow(
       }
     );
 
-    acquireLockStep({
-      key: cart_id,
-      timeout: 2,
-      ttl: 10,
-    });
-
-    updateLineItemsStep({
-      id: cart_id,
-      items: lineItemUpdates,
+    updateBundleCartLinesWorkflow.runAsStep({
+      input: { cart: carts[0], updates: lineItemUpdates },
     });
 
     const { data: updatedCarts } = useQueryGraphStep({

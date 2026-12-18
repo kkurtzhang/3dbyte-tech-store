@@ -1,0 +1,59 @@
+{
+  "services": {
+    "stripe-ingress": {
+      "profiles": [
+        "preview-stripe-ingress"
+      ],
+      "platform": "linux/arm64",
+      "image": "${PREVIEW_STRIPE_GATEWAY_IMAGE:?Set the independently reviewed official Node gateway image digest}",
+      "command": [
+        "node",
+        "/opt/stripe-ingress.cjs",
+        "--verify-sandbox-signature"
+      ],
+      "user": "1000:1000",
+      "init": true,
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 32,
+      "mem_limit": "128m",
+      "restart": "unless-stopped",
+      "depends_on": {
+        "medusa": {
+          "condition": "service_healthy"
+        }
+      },
+      "networks": [
+        "preview_ingress",
+        "preview_apps"
+      ],
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "./deploy/commerce-preview/stripe-ingress.cjs",
+          "target": "/opt/stripe-ingress.cjs",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "secrets": [
+        {
+          "source": "preview_stripe_webhook_signing",
+          "target": "/run/secrets/preview_stripe_webhook_signing"
+        }
+      ]
+    }
+  },
+  "secrets": {
+    "preview_stripe_webhook_signing": {
+      "file": "${PREVIEW_STRIPE_WEBHOOK_SECRET_FILE:?Set the owner-only Sandbox signing secret file path}"
+    }
+  }
+}

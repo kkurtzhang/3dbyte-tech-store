@@ -1,10 +1,15 @@
 import { notFound } from "next/navigation"
-import { getProductByHandle, getProductHandles } from "@/lib/medusa/products"
+import { cache } from "react"
+import { getProductHandles } from "@/lib/medusa/products"
 import { ProductTemplate } from "@/features/product/templates/product-template"
 import { loadProductPageData } from "@/features/product/lib/load-product-page-data"
 import { Metadata } from "next"
 import type { ProductSourceContext } from "@/features/product/lib/product-detail-content"
+import { productCanonicalPath } from "@/lib/seo/site-metadata"
 import { getPricingContext } from "@/lib/medusa/regions.server"
+import { isPreviewBrowseIngress } from "@/lib/commerce-preview/browse-ingress"
+import { getVariantPriceDisplay } from "@/lib/util/preorder-pricing"
+import { formatCustomerPrice } from "@/lib/pricing/customer-pricing"
 
 // Revalidate every hour
 export const revalidate = 3600
@@ -17,24 +22,38 @@ export async function generateStaticParams() {
   }))
 }
 
+// Share a single region-aware catalogue read for this request only.
+const readProductPage = cache(async (handle: string) =>
+  loadProductPageData(handle, await getPricingContext())
+)
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ handle: string }>
 }): Promise<Metadata> {
   const { handle } = await params
-  const product = await getProductByHandle(handle)
+  const pageData = await readProductPage(handle)
 
-  if (!product) {
+  if (!pageData) {
     return {
       title: "Product Not Found",
     }
   }
 
+  if (pageData.status === "unavailable") {
+    return { title: "Product catalogue temporarily unavailable" }
+  }
+
+  const { product } = pageData
+  const canonical = productCanonicalPath(handle)
+
   return {
+    alternates: { canonical },
     title: product.title,
     description: product.description,
     openGraph: {
+      url: canonical,
       title: product.title,
       description: product.description || undefined,
       images: product.thumbnail ? [product.thumbnail] : [],
@@ -51,8 +70,7 @@ export default async function ProductPage({
 }) {
   const { handle } = await params
   const { from, fromLabel } = await searchParams
-  const pricing = await getPricingContext()
-  const pageData = await loadProductPageData(handle, pricing)
+  const pageData = await readProductPage(handle)
 
   if (!pageData) {
     notFound()
@@ -65,6 +83,19 @@ export default async function ProductPage({
         <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
           We could not load live or cached product information. Please try again shortly.
         </p>
+      </main>
+    )
+  }
+
+  if (isPreviewBrowseIngress(process.env)) {
+    const price = pageData.status === "live"
+      ? getVariantPriceDisplay(pageData.product.variants?.[0])?.price
+      : undefined
+    return (
+      <main className="container space-y-4 py-12">
+        <h1 className="text-3xl font-semibold">{pageData.product.title}</h1>
+        {price && <p>{formatCustomerPrice(price.amount, price.currency_code)}</p>}
+        <p role="status">Preview only. This sample product is not available for purchase.</p>
       </main>
     )
   }

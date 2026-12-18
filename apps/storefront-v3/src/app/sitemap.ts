@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { getProductHandles } from "@/lib/medusa/products";
 import { getCollections } from "@/lib/medusa/collections";
 import { isBlogEnabled } from "@/lib/content/blog-visibility";
-import { getSiteUrl, isIndexableSiteUrl } from "@/lib/seo/site-metadata";
+import { getSiteUrl, isIndexableSiteUrl, productCanonicalPath } from "@/lib/seo/site-metadata";
 
 const staticRoutes = [
   "/",
@@ -51,7 +51,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ]);
 
     const productEntries: MetadataRoute.Sitemap = productHandles.map((handle) => ({
-      url: `${siteUrl}/products/${handle}`,
+      url: `${siteUrl}${productCanonicalPath(handle)}`,
       lastModified: now,
     }));
 

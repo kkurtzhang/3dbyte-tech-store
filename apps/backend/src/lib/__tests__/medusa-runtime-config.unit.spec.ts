@@ -1,4 +1,4 @@
-import { buildMedusaHttpConfig } from "../medusa-runtime-config";
+import { buildMedusaHttpConfig, isCommercePreviewHealthOnly } from "../medusa-runtime-config";
 
 describe("buildMedusaHttpConfig", () => {
   it("keeps local CORS defaults and development secret fallbacks outside production-like environments", () => {
@@ -30,6 +30,39 @@ describe("buildMedusaHttpConfig", () => {
     );
     expect(config.storeCors).not.toContain("localhost");
     expect(config.authCors).not.toContain("127.0.0.1");
+  });
+
+  describe.each(["preview", "commerce-preview", "custom-environment"])("%s release runtime", (appEnv) => {
+    const previewEnv = {
+      NODE_ENV: "production",
+      APP_ENV: appEnv,
+      STORE_CORS: "https://store.preview.example.test",
+      ADMIN_CORS: "https://api.preview.example.test",
+      AUTH_CORS: "https://store.preview.example.test,https://api.preview.example.test",
+      JWT_SECRET: "synthetic-jwt-key-only-for-runtime-config-tests",
+      COOKIE_SECRET: "synthetic-cookie-key-only-for-runtime-config-tests",
+    };
+
+    it("uses the configured HTTPS origins only", () => {
+      const config = buildMedusaHttpConfig(previewEnv);
+      expect(config.storeCors).toBe(previewEnv.STORE_CORS);
+      expect(config.adminCors).toBe(previewEnv.ADMIN_CORS);
+      expect(config.authCors).toBe(previewEnv.AUTH_CORS);
+    });
+
+    it("requires all origins and non-placeholder runtime credentials", () => {
+      expect(() => buildMedusaHttpConfig({ ...previewEnv, AUTH_CORS: "" }))
+        .toThrow(`AUTH_CORS is required in ${appEnv}`);
+      expect(() => buildMedusaHttpConfig({ ...previewEnv, JWT_SECRET: "" }))
+        .toThrow(`JWT_SECRET is required in ${appEnv}`);
+      expect(() => buildMedusaHttpConfig({ ...previewEnv, COOKIE_SECRET: "changeme" }))
+        .toThrow(`COOKIE_SECRET must not use a development placeholder in ${appEnv}`);
+    });
+  });
+
+  it("keeps explicit commerce preview strict even outside the Compose launcher", () => {
+    expect(() => buildMedusaHttpConfig({ APP_ENV: "commerce-preview" }))
+      .toThrow("STORE_CORS is required in commerce-preview");
   });
 
   it("accepts Coolify Medusa secret aliases during staging image builds", () => {
@@ -97,4 +130,27 @@ describe("buildMedusaHttpConfig", () => {
       }),
     ).toThrow("JWT_SECRET must not use a development placeholder in staging");
   });
+});
+
+describe("isCommercePreviewHealthOnly", () => {
+  const bootstrap = {
+    APP_ENV: "commerce-preview",
+    NODE_ENV: "production",
+    COMMERCE_PREVIEW_HEALTH_ONLY: "true",
+  };
+
+  it("allows only explicit isolated production bootstrap; full profiles are unchanged", () => {
+    expect(isCommercePreviewHealthOnly(bootstrap)).toBe(true);
+    expect(isCommercePreviewHealthOnly({ APP_ENV: "commerce-preview", NODE_ENV: "production" })).toBe(false);
+    expect(isCommercePreviewHealthOnly({ APP_ENV: "production", NODE_ENV: "production", STRIPE_SECRET_KEY: "fixture" })).toBe(false);
+    expect(() => isCommercePreviewHealthOnly({ ...bootstrap, APP_ENV: "staging" })).toThrow();
+    expect(() => isCommercePreviewHealthOnly({ ...bootstrap, NODE_ENV: "development" })).toThrow();
+  });
+
+  it.each(["STRIPE_SECRET_KEY", "NEXT_PUBLIC_STRIPE_KEY", "STRIPE_WEBHOOK_SECRET"])(
+    "fails closed when %s is set",
+    (key) => {
+      expect(() => isCommercePreviewHealthOnly({ ...bootstrap, [key]: "inert-fixture" })).toThrow();
+    },
+  );
 });

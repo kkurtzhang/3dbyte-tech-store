@@ -1,3 +1,4 @@
+import { isCommercePreview } from "../../lib/medusa-runtime-config";
 import type { MaildevProviderConfig } from "./types";
 
 type MaildevEnv = Partial<Record<string, string>>;
@@ -28,6 +29,7 @@ const readInteger = (
 export const getMaildevNotificationProvider = (
   env: MaildevEnv = process.env,
 ): MaildevProviderConfig | undefined => {
+  if (isCommercePreview(env)) return undefined;
   const isDevelopment = (env.NODE_ENV || "development") === "development";
   const enabled = readBoolean(env.MAILDEV_ENABLED, isDevelopment);
 

@@ -18,6 +18,7 @@ interface BundleCartGroupProps {
 export function BundleCartGroup({ group, currencyCode }: BundleCartGroupProps) {
   const { removeBundle, updateBundle } = useCart()
   const [isUpdating, setIsUpdating] = useState(false)
+  const [quantityError, setQuantityError] = useState(false)
 
   const bundleTitle = group.bundleTitle ?? "Product Bundle"
   const itemCountLabel = `${group.items.length} ${group.items.length === 1 ? "item" : "items"}`
@@ -52,8 +53,11 @@ export function BundleCartGroup({ group, currencyCode }: BundleCartGroupProps) {
     }
 
     setIsUpdating(true)
+    setQuantityError(false)
     try {
       await updateBundle(group.bundleId, nextQuantity)
+    } catch {
+      setQuantityError(true)
     } finally {
       setIsUpdating(false)
     }
@@ -118,6 +122,12 @@ export function BundleCartGroup({ group, currencyCode }: BundleCartGroupProps) {
           </Button>
         </div>
       </div>
+
+      {quantityError && (
+        <p role="alert" className="px-4 py-2 text-sm text-destructive">
+          Couldn&apos;t change the bundle quantity. Try a smaller quantity or try again.
+        </p>
+      )}
 
       <div className="divide-y p-1">
         {group.items.map((item) => (

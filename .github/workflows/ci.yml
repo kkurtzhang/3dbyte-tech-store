@@ -2,9 +2,9 @@ name: ci
 
 on:
   pull_request:
-    branches: [main, staging]
+    branches: [main, staging, release/commerce-only, test/commerce-pinned-medusa-review]
   push:
-    branches: [main, staging]
+    branches: [main, staging, release/commerce-only]
 
 permissions:
   contents: read
@@ -16,6 +16,12 @@ env:
 jobs:
   deployment-config:
     name: deployment-config
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +43,12 @@ jobs:
 
   lint:
     name: lint
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +56,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Lint active storefront
@@ -52,6 +64,12 @@ jobs:
 
   type-check:
     name: type-check
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +77,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Type-check shared TypeScript packages
@@ -70,6 +88,12 @@ jobs:
 
   test:
     name: test
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     services:
       consent-postgres:
@@ -94,7 +118,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Test installed dependency security regressions
@@ -119,6 +143,12 @@ jobs:
 
   build:
     name: build
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     env:
       NODE_ENV: production
@@ -154,7 +184,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Build Medusa
@@ -166,7 +196,14 @@ jobs:
 
   e2e-smoke:
     name: e2e-smoke
-    runs-on: ubuntu-latest
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    # Playwright 1.58 supports Chromium dependencies on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     env:
       NEXT_PUBLIC_SITE_URL: http://localhost:3001
       NEXT_PUBLIC_MEDUSA_BACKEND_URL: https://api.staging.3dbytetech.com.au
@@ -188,7 +225,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
@@ -197,10 +234,101 @@ jobs:
       - name: Test support notification reconciliation with synthetic data
         run: pnpm exec playwright test --config apps/backend/integration-tests/admin/delivery.playwright.config.cjs
       - name: Run browser smoke against the PR storefront
-        run: pnpm exec playwright test tests/e2e/homepage.spec.ts tests/e2e/assistant-product-actions.spec.ts tests/e2e/assistant-combined-consent.spec.ts tests/e2e/assistant-final-sources.spec.ts
+        env:
+          NEXT_PUBLIC_MEDUSA_BACKEND_URL: http://127.0.0.1:9031
+          MEDUSA_SERVER_BACKEND_URL: http://127.0.0.1:9031
+          COMMERCE_CI_FIXTURE: "1"
+        run: |
+          node tests/fixtures/commerce-medusa.mjs &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+          curl --retry 5 --retry-connrefused --fail --silent http://127.0.0.1:9031/health
+          pnpm exec playwright test tests/e2e/homepage.spec.ts tests/e2e/commerce-only.spec.ts
+
+  commerce-medusa-contract:
+    name: commerce-medusa-contract
+    if: >-
+      (github.event_name == 'pull_request' && github.base_ref == 'release/commerce-only') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: commerce-contract
+    services:
+      contract-postgres:
+        image: postgres:16-alpine
+        env:
+          # Disposable local fixture credential. Never a deployment credential.
+          POSTGRES_PASSWORD: contract-fixture-only
+        ports:
+          - 127.0.0.1:65442:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: commerce-contract
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: commerce-contract/.node-version
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Verify installed Medusa version
+        run: |
+          pnpm --filter=@3dbyte-tech-store/backend exec node -e '
+            const { strictEqual } = require("node:assert");
+            const expected = require("./package.json").dependencies["@medusajs/medusa"];
+            const installed = require("./node_modules/@medusajs/medusa/package.json").version;
+            strictEqual(installed, expected);
+            console.log("Installed Medusa:", installed, "on", process.version);
+          '
+          git rev-parse HEAD
+      - name: Test the bundle and preorder HTTP contracts with synthetic data
+        env:
+          DB_HOST: localhost
+          DB_PORT: "65442"
+          DB_USERNAME: postgres
+          DB_PASSWORD: contract-fixture-only
+          MEDUSA215_CONTRACT_FIXTURE: "1"
+          MEDUSA215_LOOPBACK_GUARD: "1"
+          MEDUSA_DISABLE_TELEMETRY: "1"
+        run: |
+          export TMPDIR="$(realpath ../..)/tmp/medusa-commerce-contract"
+          mkdir -p "$TMPDIR"
+          result="$TMPDIR/jest-contract-results.json"
+          pnpm --filter=@3dbyte-tech-store/backend test:integration:http \
+            --runTestsByPath integration-tests/http/medusa215-contracts-http.spec.ts \
+            --json --outputFile="$result"
+          node - "$result" <<'NODE'
+          const { readFileSync } = require("node:fs");
+          const { strictEqual } = require("node:assert");
+          const results = JSON.parse(readFileSync(process.argv[2], "utf8"));
+          strictEqual(results.numPassedTestSuites, 1);
+          const assertions = results.testResults.flatMap((suite) => suite.assertionResults);
+          for (const title of [
+            "migrates disposable data and returns supported product/cart contracts",
+            "keeps separate configurations and validates bundle stock and order totals",
+          ]) {
+            const test = assertions.find((assertion) => assertion.title === title);
+            strictEqual(test?.status, "passed", "Expected passing HTTP contract: " + title);
+            console.log("Passed:", title);
+          }
+          NODE
 
   security-scan:
     name: security-scan
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -217,7 +345,7 @@ jobs:
         run: gitleaks dir . --config .gitleaks.toml --redact --exit-code 1
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Block high and critical dependency advisories

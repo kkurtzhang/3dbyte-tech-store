@@ -30,21 +30,37 @@ const getCmsEmailSettings = (appEnv: string) => {
 
 export default ({ env }: { env: EnvReader }) => {
   const appEnv = env("APP_ENV", env("NODE_ENV", "development"));
+  const isCommercePreview = appEnv.trim().toLowerCase() === "commerce-preview";
+  const smtpPassword = isCommercePreview ? undefined : env("STRAPI_RESEND_API_KEY");
+  if (!isCommercePreview && env.bool("REQUIRE_MAIL_CONFIGURATION", false) &&
+      !smtpPassword?.trim()) {
+    throw new Error("STRAPI_RESEND_API_KEY is required outside commerce preview");
+  }
 
   return {
     email: {
       config: {
         provider: "nodemailer",
-        providerOptions: {
-          host: "smtp.resend.com",
-          port: 465,
-          secure: true,
-          auth: {
-            user: "resend",
-            pass: env("STRAPI_RESEND_API_KEY"),
-          },
-        },
-        settings: getCmsEmailSettings(appEnv),
+        // JSON transport is in-process only. It never opens an SMTP connection
+        // and ignores copied credentials and sender options in commerce preview.
+        providerOptions: isCommercePreview
+          ? { jsonTransport: true }
+          : {
+              host: "smtp.resend.com",
+              port: 465,
+              secure: true,
+              auth: {
+                user: "resend",
+                pass: smtpPassword,
+              },
+            },
+        settings: isCommercePreview
+          ? {
+              defaultFrom: "3D Byte Tech Commerce Preview <no-delivery@example.invalid>",
+              defaultReplyTo: "no-delivery@example.invalid",
+              testAddress: "no-delivery@example.invalid",
+            }
+          : getCmsEmailSettings(appEnv),
       },
     },
     meilisearch: {

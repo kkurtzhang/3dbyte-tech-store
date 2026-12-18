@@ -2,9 +2,9 @@ name: environment-policy
 
 on:
   pull_request:
-    branches: [main, staging]
+    branches: [main, staging, release/commerce-only, test/commerce-pinned-medusa-review]
   push:
-    branches: [main, staging, build/containerize-monorepo]
+    branches: [main, staging, release/commerce-only, build/containerize-monorepo]
 
 permissions:
   contents: read
@@ -12,6 +12,12 @@ permissions:
 jobs:
   address-reindex-policy:
     name: address-reindex-policy
+    if: >-
+      (github.base_ref != 'test/commerce-pinned-medusa-review') ||
+      (github.base_ref == 'test/commerce-pinned-medusa-review' &&
+      github.event.pull_request.draft == true &&
+      github.head_ref == 'review/commerce-dependency-remediation' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     env:
       TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
@@ -142,7 +148,6 @@ jobs:
           grep -Fq 'ADDRESS_MANUAL_REINDEX_ENABLED: "${ADDRESS_MANUAL_REINDEX_ENABLED:-false}"' docker-compose.yml
           grep -Fq 'MAILDEV_ENABLED: "${MAILDEV_ENABLED:-false}"' docker-compose.yml
           grep -Fq 'APP_ENV: "${APP_ENV:-production}"' docker-compose.yml
-          grep -Fq 'STRAPI_RESEND_API_KEY: "${STRAPI_RESEND_API_KEY:?Set STRAPI_RESEND_API_KEY}"' docker-compose.yml
           grep -Fq 'MEILISEARCH_HOST: "${MEILISEARCH_HOST:?Set MEILISEARCH_HOST}"' docker-compose.yml
           grep -Fq 'MEILISEARCH_BACKEND_API_KEY: "${MEILISEARCH_BACKEND_API_KEY:?Set MEILISEARCH_BACKEND_API_KEY}"' docker-compose.yml
           grep -Fq 'MEILISEARCH_CMS_API_KEY: "${MEILISEARCH_CMS_API_KEY:?Set MEILISEARCH_CMS_API_KEY}"' docker-compose.yml
@@ -161,6 +166,14 @@ jobs:
           ! grep -q -- '- local-search' docker-compose.yml
           ! grep -q 'getmeili/meilisearch' docker-compose.yml
           ! grep -q '^networks:' docker-compose.yml
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Verify CMS mail policy by deployment mode
+        run: node --experimental-strip-types .github/scripts/verify-cms-mail-policy.mjs
 
       - name: Verify shared Meilisearch owner
         run: |

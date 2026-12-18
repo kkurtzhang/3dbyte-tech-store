@@ -1,0 +1,55 @@
+{
+  "services": {
+    "storefront": {
+      "build": {
+        "args": {
+          "NEXT_PUBLIC_MEDUSA_BACKEND_URL": "https://commerce-preview.3dbytetech.com.au",
+          "NEXT_PUBLIC_MEILISEARCH_HOST": "https://commerce-preview.3dbytetech.com.au",
+          "NEXT_PUBLIC_STRAPI_URL": "",
+          "NEXT_PUBLIC_CDN_SPACE_DOMAIN": ""
+        }
+      },
+      "environment": {
+        "COMMERCE_PREVIEW_BROWSE_INGRESS": "true",
+        "NEXT_PUBLIC_MEDUSA_BACKEND_URL": "https://commerce-preview.3dbytetech.com.au",
+        "NEXT_PUBLIC_MEILISEARCH_HOST": "https://commerce-preview.3dbytetech.com.au",
+        "NEXT_PUBLIC_STRAPI_URL": "",
+        "NEXT_PUBLIC_CDN_SPACE_DOMAIN": ""
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:3000/', { signal: AbortSignal.timeout(4000) }).then(async (r) => process.exit(r.ok && (await r.text()).includes('Private commerce preview') ? 0 : 1)).catch(() => process.exit(1))\""
+        ]
+      },
+      "networks": ["preview_ingress"]
+    },
+    "preview-connector": {
+      "image": "${PREVIEW_CLOUDFLARED_IMAGE:?Set independently reviewed Cloudflare connector image pinned by digest}",
+      "command": ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:2000", "--disable-path-normalization=false", "run", "--token-file", "/run/secrets/preview_cloudflared_token"],
+      "depends_on": {"storefront": {"condition": "service_healthy"}},
+      "user": "65532:65532",
+      "read_only": true,
+      "cap_drop": ["ALL"],
+      "security_opt": ["no-new-privileges:true"],
+      "restart": "unless-stopped",
+      "secrets": ["preview_cloudflared_token"],
+      "networks": {
+        "preview_ingress": {},
+        "preview_connector_egress": {"gw_priority": 1}
+      },
+      "mem_limit": "128m",
+      "pids_limit": 128,
+      "platform": "linux/arm64"
+    }
+  },
+  "networks": {
+    "preview_ingress": {"driver": "bridge", "internal": true},
+    "preview_connector_egress": {"driver": "bridge", "internal": false}
+  },
+  "secrets": {
+    "preview_cloudflared_token": {
+      "file": "${PREVIEW_CLOUDFLARED_TOKEN_FILE:?Set private runtime-mounted dedicated connector token path}"
+    }
+  }
+}

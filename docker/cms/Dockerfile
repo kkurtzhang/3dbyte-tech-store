@@ -1,4 +1,4 @@
-FROM node:22-alpine
+FROM node:22.22.1-alpine
 
 # Install system dependencies for sharp (image processing) and build tools
 RUN apk update && apk add --no-cache \

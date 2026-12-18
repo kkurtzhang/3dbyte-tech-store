@@ -398,4 +398,35 @@ describe("renderOrderPlacedEmail", () => {
       "Track your order: https://store.3dbytetech.com.au/track-order?reference=3DB-1777976810999",
     );
   });
+
+  it("renders different configurations of one bundle as separate receipt groups", async () => {
+    const configuration = (colour: string, quantity: number) =>
+      ["Cleaning Cloth", `${colour} Spool`].map((product_title, index) => ({
+        id: `${colour}-${index}`,
+        product_title,
+        quantity,
+        subtotal: quantity * 20,
+        unit_price: 20,
+        metadata: {
+          bundle_id: "bundle_1",
+          bundle_key: `bundle_1:cloth:microfibre|spool:${colour}`,
+          bundle_title: "Printer Starter Bundle",
+          bundle_quantity: quantity,
+        },
+      }));
+    const rendered = await renderOrderPlacedEmail({
+      order: { ...order, items: [...configuration("Blue", 1), ...configuration("White", 2)] },
+      store: { name: "3D Byte Tech" },
+    });
+    const groups = rendered.text.split("Bundle: Printer Starter Bundle");
+    expect(groups).toHaveLength(3);
+    expect(groups[1]).toContain("Qty: 1");
+    expect(groups[1]).toContain("1 x Blue Spool");
+    expect(groups[1]).not.toContain("White Spool");
+    expect(groups[2]).toContain("Qty: 2");
+    expect(groups[2]).toContain("2 x White Spool");
+    expect(groups[2]).not.toContain("Blue Spool");
+    expect(rendered.html.match(/Printer Starter Bundle/g)).toHaveLength(2);
+  });
+
 });

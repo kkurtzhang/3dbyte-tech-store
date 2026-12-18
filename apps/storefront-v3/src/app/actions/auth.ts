@@ -1,4 +1,6 @@
-"use server";
+"use server"
+
+import { GRANT_COOKIE, shoppingProof } from "@/lib/medusa/shopping-proof.server";
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
@@ -260,10 +262,15 @@ async function attachCartToCustomer(token: string) {
 
     await sdk.client.fetch(`/store/carts/${cartId}/customer`, {
       method: "POST",
-      headers: getAuthHeaders(token),
+      headers: {
+        ...getAuthHeaders(token),
+        ...shoppingProof(cookieStore.get(GRANT_COOKIE)?.value, cartId, "transfer"),
+      },
     });
-  } catch (error) {
-    console.warn("Failed to attach cart to customer after login:", error);
+    cookieStore.delete(GRANT_COOKIE);
+  } catch {
+    // Keep the original cart and credentials for a legitimate retry.
+    console.warn("Cart handoff was not confirmed");
   }
 }
 
@@ -418,6 +425,7 @@ export async function registerAction(
       verificationToken,
       sessionCookieOptions,
     );
+    await attachCartToCustomer(verificationToken);
 
     revalidatePath("/");
     revalidatePath("/account", "layout");

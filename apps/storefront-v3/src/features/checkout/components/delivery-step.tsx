@@ -24,6 +24,7 @@ interface DeliveryOption {
 }
 
 interface DeliveryStepProps {
+  submitLabel?: string
   onBack: () => void
   onComplete: (
     methodId: string,
@@ -138,6 +139,7 @@ function mapLiveRatesToCalculatedOptions(
 }
 
 export function DeliveryStep({
+  submitLabel = "Continue to Payment",
   onBack,
   onComplete,
   onSelectedEstimateChange,
@@ -209,9 +211,10 @@ export function DeliveryStep({
           setSelectedId("")
           onSelectedEstimateChange?.(null)
           setError(
-            medusaResult.success
-              ? "No shipping methods are available for this address."
-              : medusaResult.error || "Unable to calculate postage"
+            (liveRateResult.packingQuoteRequired && liveRateResult.error) ||
+              (medusaResult.success
+                ? "No shipping methods are available for this address."
+                : medusaResult.error || "Unable to calculate postage")
           )
         }
       } catch {
@@ -329,7 +332,7 @@ export function DeliveryStep({
           size="lg"
           disabled={isSubmitting || isLoading || !selectedId}
         >
-          {isSubmitting ? "Saving..." : "Continue to Payment"}
+          {isSubmitting ? "Saving..." : submitLabel}
         </Button>
       </div>
     </form>

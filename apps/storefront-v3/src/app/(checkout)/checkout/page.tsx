@@ -1,3 +1,4 @@
+import { isCheckoutPaymentEnabled } from "@/lib/commerce-preview/review-ingress"
 import { getCartAction } from "@/app/actions/cart"
 import { getSessionAction } from "@/app/actions/auth"
 import { redirect } from "next/navigation"
@@ -30,7 +31,7 @@ export default async function CheckoutPage() {
       <div className="grid gap-8 lg:grid-cols-12 lg:gap-16">
         <div className="lg:col-span-7">
           <h1 className="mb-8 text-2xl font-bold tracking-tight">Checkout</h1>
-          <CheckoutForm cart={cart} />
+          <CheckoutForm cart={cart} paymentEnabled={isCheckoutPaymentEnabled(process.env, process.env.NEXT_PUBLIC_STRIPE_KEY)} />
         </div>
         <div className="hidden space-y-6 lg:sticky lg:top-24 lg:col-span-5 lg:block lg:self-start">
           <CheckoutSummary cart={cart} />

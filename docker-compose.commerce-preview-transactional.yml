@@ -1,0 +1,13 @@
+# Isolated hosted transaction candidate. No route, secret or provider is created.
+# To include signed webhook ingress, explicitly select --profile preview-stripe-ingress.
+name: "${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME to the dedicated Coolify app UUID}"
+include:
+  - path:
+      - ./docker-compose.commerce-preview-phase1.yml
+      - ./deploy/commerce-preview/staged/storefront.json
+      - ./deploy/commerce-preview/staged/browse-ingress.json
+      - ./deploy/commerce-preview/staged/review-ingress.json
+      - ./deploy/commerce-preview/staged/sandbox-payments.json
+      - ./deploy/commerce-preview/staged/stripe-api-egress.json
+      - ./deploy/commerce-preview/staged/stripe-sandbox-worker.json
+      - ./deploy/commerce-preview/staged/stripe-webhook.json

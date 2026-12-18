@@ -1,16 +1,18 @@
 "use server"
 
+import { getScopedCartId } from "@/lib/commerce-preview/review-cart-cookie"
+
 import { cookies } from "next/headers"
 import { revalidatePath } from "next/cache"
 import {
   addLineItems,
   addToCart,
-  createCart,
   deleteLineItem,
   ensureCartPricingContext,
   getCart,
   updateLineItem,
 } from "@/lib/medusa/cart"
+import { createShoppingCart } from "@/lib/medusa/shopping-cart.server"
 import { getPricingContext } from "@/lib/medusa/regions.server"
 import { z } from "zod"
 
@@ -22,9 +24,14 @@ const lineItemSchema = z.object({
   quantity: z.number().int().min(1).max(100),
 })
 
+// The browser supplies neither a cart reference nor a pricing region.
+export async function createShoppingCartAction() {
+  return createShoppingCart({ persistRegion: true })
+}
+
 export async function getCartAction(): Promise<MedusaCart | null> {
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return null
 
@@ -48,16 +55,14 @@ export async function addToCartAction(variantId: string, quantity: number) {
   let cartId = cookieStore.get(CART_COOKIE)?.value
 
   try {
-    const pricingContext = await getPricingContext()
-
     if (!cartId) {
-      const cart = await createCart(pricingContext.region_id)
+      const cart = await createShoppingCart()
       cartId = cart.id
       cookieStore.set(CART_COOKIE, cartId)
     } else {
       await ensureCartPricingContext({
         cartId,
-        pricingContext,
+        pricingContext: await getPricingContext(),
       })
     }
 
@@ -81,16 +86,14 @@ export async function addMultipleToCartAction(items: { variantId: string; quanti
   let cartId = cookieStore.get(CART_COOKIE)?.value
 
   try {
-    const pricingContext = await getPricingContext()
-
     if (!cartId) {
-      const cart = await createCart(pricingContext.region_id)
+      const cart = await createShoppingCart()
       cartId = cart.id
       cookieStore.set(CART_COOKIE, cartId)
     } else {
       await ensureCartPricingContext({
         cartId,
-        pricingContext,
+        pricingContext: await getPricingContext(),
       })
     }
 
@@ -113,7 +116,7 @@ export async function updateLineItemAction(lineItemId: string, quantity: number)
   }
 
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return { success: false, error: "No cart found" }
 
@@ -132,7 +135,7 @@ export async function deleteLineItemAction(lineItemId: string) {
   }
 
   const cookieStore = await cookies()
-  const cartId = cookieStore.get(CART_COOKIE)?.value
+  const cartId = getScopedCartId(cookieStore)
 
   if (!cartId) return { success: false, error: "No cart found" }
 

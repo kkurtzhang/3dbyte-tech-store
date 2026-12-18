@@ -18,6 +18,8 @@ export interface ShippingRate {
 
 export interface LiveRateResponse {
   rates: ShippingRate[];
+  code?: "packing_quote_required";
+  message?: string;
   messages?: {
     carrier_id?: string;
     carrier_name?: string;

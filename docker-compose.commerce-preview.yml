@@ -1,0 +1,5 @@
+name: 3dbyte-commerce-preview
+include:
+  - path:
+      - docker-compose.yml
+      - deploy/commerce-preview/compose.preview.yml

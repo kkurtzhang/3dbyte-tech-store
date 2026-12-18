@@ -1,0 +1,27 @@
+{
+  "classification": "template-not-provider-evidence",
+  "preview_r2_bucket": "<complete private preview bucket name>",
+  "coolify_compose_project": "<exact UUID of the dedicated Coolify application>",
+  "source_commit": "<full 40-hex pinned reviewed Git commit>",
+  "preview_stripe_sandbox": "<preview-only Sandbox non-secret identity>",
+  "protected": {
+    "staging": {
+      "hosts": ["<inventory exact staging hosts and R2 account endpoint host>"],
+      "buckets": ["<staging bucket>"],
+      "projects": ["<staging Compose project>"],
+      "networks": ["<staging network>"],
+      "volumes": ["<staging volume>"],
+      "databases": ["<staging database>"],
+      "stripe_sandboxes": ["<staging Sandbox identity>"]
+    },
+    "production": {
+      "hosts": ["<inventory exact production hosts and R2 account endpoint host>"],
+      "buckets": ["<production bucket>"],
+      "projects": ["<production Compose project>"],
+      "networks": ["<production network>"],
+      "volumes": ["<production volume>"],
+      "databases": ["<production database>"],
+      "stripe_sandboxes": ["<production Sandbox identity>"]
+    }
+  }
+}

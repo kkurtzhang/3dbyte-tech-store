@@ -1,14 +1,16 @@
 "use client"
 
+import Link from "next/link"
 import { ProductCard } from "@/features/product/components/product-card"
 
 interface SearchResultsProps {
   initialHits: any[]
   initialQuery?: string
+  browseOnly?: boolean
 }
 
-export function SearchResults({ initialHits }: SearchResultsProps) {
-  const hits = initialHits
+export function SearchResults({ initialHits, browseOnly = false }: SearchResultsProps) {
+  const hits = browseOnly ? initialHits.filter(hit => hit.handle === "commerce-preview-smoke") : initialHits
 
   if (hits.length === 0) {
     return (
@@ -37,6 +39,9 @@ export function SearchResults({ initialHits }: SearchResultsProps) {
           key={hit.id}
           className="transition-transform duration-150 hover:scale-[1.01]"
         >
+          {browseOnly ? (
+            <Link className="underline" href="/products/commerce-preview-smoke">{hit.title}</Link>
+          ) : (
           <ProductCard
             id={hit.id}
             handle={hit.handle}
@@ -57,6 +62,7 @@ export function SearchResults({ initialHits }: SearchResultsProps) {
             inventoryQuantity={hit.inventory_quantity}
             inStock={hit.in_stock}
           />
+          )}
         </li>
       ))}
     </ul>
