@@ -2,7 +2,6 @@
 
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
-import { Button } from "@/components/ui/button"
 import { useCart } from "@/context/cart-context"
 import { useToast } from "@/lib/hooks/use-toast"
 import { PriceDisplay } from "@/components/ui/price-display"
@@ -11,7 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react"
 import { SocialShare } from "./social-share"
 import { ProductShippingEstimate } from "./product-shipping-estimate"
-import { ProductWishlistButton } from "./product-wishlist-button"
+import { PurchaseControls } from "./purchase-controls"
 import type { BundleProduct } from "@/lib/medusa/bundles"
 import type { MedusaProduct } from "@/lib/medusa/types"
 import { cn } from "@/lib/utils"
@@ -262,6 +261,38 @@ export function BundleProductActions({
     }
   }
 
+  const quantitySelector = (
+    <div className="flex h-14 min-w-[132px] items-stretch overflow-hidden rounded-sm border bg-background">
+      <button
+        type="button"
+        className="flex h-full w-12 items-center justify-center text-sm transition-colors hover:bg-secondary disabled:opacity-50"
+        aria-label="Decrease bundle quantity"
+        disabled={bundleQuantity <= 1 || isAdding}
+        onClick={() =>
+          setBundleQuantity((current) => Math.max(1, current - 1))
+        }
+      >
+        -
+      </button>
+      <span className="flex flex-1 items-center justify-center border-x font-mono text-sm">
+        {bundleQuantity}
+      </span>
+      <button
+        type="button"
+        className="flex h-full w-12 items-center justify-center text-sm transition-colors hover:bg-secondary disabled:opacity-50"
+        aria-label="Increase bundle quantity"
+        disabled={
+          isAdding ||
+          isOutOfStock ||
+          (maxBundleQuantity !== null && bundleQuantity >= maxBundleQuantity)
+        }
+        onClick={() => setBundleQuantity((current) => current + 1)}
+      >
+        +
+      </button>
+    </div>
+  )
+
   return (
     <div className="flex flex-col gap-8">
       <div className="border-b pb-6">
@@ -414,53 +445,18 @@ export function BundleProductActions({
       </div>
 
       <div className="border-t pt-6">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-          <div className="flex items-stretch gap-3">
-            <div className="flex h-14 min-w-[132px] items-stretch overflow-hidden rounded-sm border bg-background">
-              <button
-                type="button"
-                className="flex h-full w-12 items-center justify-center text-sm transition-colors hover:bg-secondary disabled:opacity-50"
-                aria-label="Decrease bundle quantity"
-                disabled={bundleQuantity <= 1 || isAdding}
-                onClick={() =>
-                  setBundleQuantity((current) => Math.max(1, current - 1))
-                }
-              >
-                -
-              </button>
-              <span className="flex flex-1 items-center justify-center border-x font-mono text-sm">
-                {bundleQuantity}
-              </span>
-              <button
-                type="button"
-                className="flex h-full w-12 items-center justify-center text-sm transition-colors hover:bg-secondary disabled:opacity-50"
-                aria-label="Increase bundle quantity"
-                disabled={
-                  isAdding ||
-                  isOutOfStock ||
-                  (maxBundleQuantity !== null && bundleQuantity >= maxBundleQuantity)
-                }
-                onClick={() => setBundleQuantity((current) => current + 1)}
-              >
-                +
-              </button>
-            </div>
-            <Button
-              size="lg"
-              className="h-14 flex-1 font-mono text-lg uppercase tracking-widest"
-              disabled={!allBundleItemsSelected || isAdding || isOutOfStock}
-              onClick={handleAddBundle}
-            >
-              {isAdding
-                ? "Adding bundle..."
-                : isOutOfStock
-                  ? "Out of Stock"
-                  : "Add Bundle to Cart"}
-            </Button>
-          </div>
-
-          <ProductWishlistButton item={wishlistItem} />
-        </div>
+        <PurchaseControls
+          quantitySelector={quantitySelector}
+          wishlistItem={wishlistItem}
+          disabled={!allBundleItemsSelected || isAdding || isOutOfStock}
+          onAdd={handleAddBundle}
+        >
+          {isAdding
+            ? "Adding bundle..."
+            : isOutOfStock
+              ? "Out of Stock"
+              : "Add Bundle to Cart"}
+        </PurchaseControls>
         <p className="mt-2 text-center text-xs font-mono text-muted-foreground">
           Each bundle item is added together and grouped in your cart.
         </p>

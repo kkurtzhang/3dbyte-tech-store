@@ -138,7 +138,7 @@ export function Navbar({ blogEnabled = false }: { blogEnabled?: boolean }) {
   return (
     <>
       <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="container flex h-16 items-center justify-between">
+        <div className="container flex h-16 items-center justify-between max-[375px]:px-2">
           {/* Left Section: Mobile Menu + Logo */}
           <div className="flex items-center gap-2">
             <MobileMenu blogEnabled={blogEnabled} />
@@ -147,7 +147,7 @@ export function Navbar({ blogEnabled = false }: { blogEnabled?: boolean }) {
           </div>
 
           {/* Center Section: Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-6">
+          <nav className="hidden lg:flex items-center gap-6">
             <Link
               href="/shop"
               className="text-sm font-medium transition-colors hover:text-primary"
@@ -223,7 +223,7 @@ export function Navbar({ blogEnabled = false }: { blogEnabled?: boolean }) {
                   className="sm:h-9 sm:w-auto sm:px-3"
                 >
                   <User className="h-5 w-5 sm:mr-2" />
-                  <span className="hidden max-w-[9rem] truncate sm:inline-block">
+                  <span className="hidden max-w-24 truncate sm:inline-block md:max-w-[9rem]">
                     {accountLabel}
                   </span>
                   <ChevronDown
