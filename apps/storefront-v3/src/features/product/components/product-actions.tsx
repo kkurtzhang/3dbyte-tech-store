@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { useCart } from "@/context/cart-context"
 import { useToast } from "@/lib/hooks/use-toast"
 import { NotifyMeButton } from "./notify-me-button"
+import { PurchaseControls } from "./purchase-controls"
 import { ProductWishlistButton } from "./product-wishlist-button"
 import { ProductShippingEstimate } from "./product-shipping-estimate"
 import { SizeGuideButton, shouldShowSizeGuide } from "@/components/ui/size-guide"
@@ -307,27 +308,20 @@ export function ProductActions({
             <ProductWishlistButton item={wishlistItem} />
           </div>
         ) : (
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-            <div className="flex items-stretch gap-3">
-              {quantitySelector}
-              <Button
-                  size="lg"
-                  className="flex-1 font-mono text-lg h-14 uppercase tracking-widest"
-                  disabled={!resolvedVariant || disabled || isAdding}
-                  onClick={handleAddToCart}
-              >
-                {isAdding
-                  ? "Adding..."
-                  : resolvedVariant
-                    ? isPreorderVariant
-                      ? "Pre-order now"
-                      : "Add to Cart"
-                    : "Select Options"}
-              </Button>
-            </div>
-
-            {resolvedVariant && <ProductWishlistButton item={wishlistItem} />}
-          </div>
+          <PurchaseControls
+            quantitySelector={quantitySelector}
+            wishlistItem={resolvedVariant ? wishlistItem : undefined}
+            disabled={!resolvedVariant || disabled || isAdding}
+            onAdd={handleAddToCart}
+          >
+            {isAdding
+              ? "Adding..."
+              : resolvedVariant
+                ? isPreorderVariant
+                  ? "Pre-order now"
+                  : "Add to Cart"
+                : "Select Options"}
+          </PurchaseControls>
         )}
 
         <PaymentMethodSupport
