@@ -202,7 +202,7 @@ export function ProductGallery({ product, selectedVariant, variantImageUrls }: P
           src={images[selectedIndex]?.url || "/placeholder.png"}
           alt={images[selectedIndex]?.alt || "Product image"}
           fill
-          className="object-cover"
+          className="object-contain"
           priority
           sizes="(max-width: 768px) 100vw, 50vw"
         />
