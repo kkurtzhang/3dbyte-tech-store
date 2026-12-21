@@ -29,6 +29,7 @@ jobs:
         run: |
           bash .github/scripts/__tests__/coolify-compose-build-stability.test.sh
           bash .github/scripts/__tests__/ci-quality-contract.test.sh
+          bash .github/scripts/__tests__/resolve-deploy-scope.test.sh
           node --test .github/scripts/__tests__/staging-audit-exception.test.mjs
           node --experimental-test-coverage --test .github/scripts/__tests__/coolify*.test.mjs
           bash .github/scripts/__tests__/wait-for-staging-release.test.sh
@@ -191,7 +192,9 @@ jobs:
           node-version-file: .node-version
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Check mobile header and bundle cart with a local guest API
+        run: pnpm exec playwright test --config tests/mobile-cart.config.ts
       - name: Test AI draft Admin pagination with synthetic data
         run: pnpm exec playwright test --config apps/backend/integration-tests/admin/playwright.config.cjs
       - name: Test support notification reconciliation with synthetic data

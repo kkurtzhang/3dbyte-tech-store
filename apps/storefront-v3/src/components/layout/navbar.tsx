@@ -137,7 +137,7 @@ export function Navbar({ blogEnabled = false }: { blogEnabled?: boolean }) {
 
   return (
     <>
-      <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <header className="sticky top-0 z-50 w-full border-b bg-background lg:bg-background/80 lg:backdrop-blur lg:supports-[backdrop-filter]:bg-background/60">
         <div className="container flex h-16 items-center justify-between max-[375px]:px-2">
           {/* Left Section: Mobile Menu + Logo */}
           <div className="flex items-center gap-2">

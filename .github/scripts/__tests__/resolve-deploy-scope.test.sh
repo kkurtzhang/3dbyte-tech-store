@@ -65,4 +65,23 @@ git -C "${test_repo}" add .
 git -C "${test_repo}" commit --quiet -m "chore: lockfile"
 test "$(run_scope)" = "all"
 
+git -C "${test_repo}" reset --quiet --hard "${base_ref}"
+mkdir -p "${test_repo}/tests/e2e" "${test_repo}/apps/storefront-v3/src" "${test_repo}/packages/shared-types"
+echo "test" > "${test_repo}/tests/e2e/cart.spec.ts"
+git -C "${test_repo}" add .
+git -C "${test_repo}" commit --quiet -m "test: cart regression"
+test "$(run_scope)" = "none"
+echo "header" > "${test_repo}/apps/storefront-v3/src/header.ts"
+git -C "${test_repo}" add .
+git -C "${test_repo}" commit --quiet -m "fix: header and cart regression"
+test "$(run_scope)" = "storefront"
+base_ref="$(git -C "${test_repo}" rev-parse HEAD)"
+git -C "${test_repo}" mv apps/storefront-v3/src/header.ts tests/e2e/header.ts
+git -C "${test_repo}" commit --quiet -m "test: move runtime file out of storefront"
+test "$(run_scope)" = "storefront"
+echo "shared" > "${test_repo}/packages/shared-types/cart.ts"
+git -C "${test_repo}" add .
+git -C "${test_repo}" commit --quiet -m "fix: also change shared code"
+test "$(run_scope)" = "all"
+
 echo "Deploy scope tests passed"
