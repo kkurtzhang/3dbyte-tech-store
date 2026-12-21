@@ -1,0 +1,13 @@
+apps/backend/**
+apps/cms/**
+docker/**
+docker-compose.yml
+packages/**
+patches/**
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+turbo.json
+.dockerignore
+.node-version
+.nvmrc

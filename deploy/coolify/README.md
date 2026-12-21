@@ -131,6 +131,7 @@ apps/storefront-v3/**
 apps/backend/**
 apps/cms/**
 packages/**
+patches/**
 docker/**
 docker-compose.yml
 package.json
@@ -150,7 +151,7 @@ turbo.json
 | `backend` | `apps/backend/**`, `docker/backend/**` |
 | `cms` | `apps/cms/**`, `docker/cms/**` |
 | `all` | `docker-compose.yml`, lockfiles, root package files, `packages/**`, `docker/**`, or multiple app scopes |
-| `none` | docs-only, workflow-only, deploy-doc, or helper-script changes |
+| `none` | changes confined to root `tests/**`, docs, workflows or deploy docs |
 
 Check a commit range:
 
@@ -188,6 +189,63 @@ After it succeeds, verify:
 curl -I https://store.staging.3dbytetech.com.au/products/ai-petg-black-175-1kg
 curl -I https://store.staging.3dbytetech.com.au/api/health
 ```
+
+## Staging storefront cutover
+
+This is a migration plan. The root Compose resource continues to serve staging
+until the operator switches routing. The scope helper is advisory. Coolify
+decides what to rebuild from each resource's Watch Paths. A scoped Compose
+recreate can still interrupt traffic. [Coolify rolling updates](https://coolify.io/docs/applications/deployments/rolling-updates)
+require a separate non-Compose application for this deployment.
+
+1. Record the current Compose revision, router, watches, app IDs, runtime settings
+   and container start times. Save a rollback copy privately. Verify free RAM
+   and CPU for two simultaneous storefronts. Keep the old route in service.
+2. In the staging project, create a Dockerfile application on `staging` with
+   the repository root as context, `apps/storefront-v3/Dockerfile`, ARM64 and
+   internal port 3000. Start with auto-deploy off and no public route. Avoid a
+   fixed host port, custom IP or fixed container name. Enable health checks
+   using the image probe and allow graceful shutdown.
+3. Match only the storefront's build arguments and runtime settings from
+   `docker-compose.yml`. Preserve read-only filesystem, writable tmpfs mounts,
+   capability restrictions, resource limits and observability. Keep credentials
+   in the runtime secret store. Review all public build values. Configure
+   `STOREFRONT_RELEASE_SHA=$SOURCE_COMMIT` at runtime as above. Give the new
+   app private access to Medusa, CMS, search and rate-limit Redis via stable
+   addresses. Check them from the new container. Compose service aliases may
+   be unavailable on the new network.
+4. With release approval, deploy the current known revision privately. Check
+   `/api/health` for the exact SHA, then load a real product, images, search
+   and a disposable guest cart through checkout entry. The probe alone only
+   validates Next and release identity. Do not submit an order.
+5. Freeze competing releases for the switch. Validate an atomic router change
+   and its reversal before touching the existing staging hostname. Route it
+   to the healthy app only, remove the old storefront's domain assignment and
+   confirm no duplicate router can return after a Compose deployment. Retain
+   the old container privately for rollback. Stop if the proxy cannot switch
+   cleanly. Do not introduce another public domain.
+6. Paste [storefront.watch](storefront.watch) into the new app and
+   [compose.watch](compose.watch) into the existing stack. Keep both lists
+   newline-separated. Point the live assistant eval's staging application UUID
+   at the storefront. Keep any webhook recovery disabled until its application,
+   scope and webhook destination match. Enable auto-deploy for both resources
+   only after confirming the independent routes. Shared inputs still trigger
+   both builds. A core deployment can still build the dormant storefront until
+   that service is retired after the rollback window.
+
+### Verify and roll back
+
+During an approved storefront-only change, continuously sample the existing
+staging hostname's product page and health endpoint from before deployment
+through old-container removal. Record status, timestamps and release, and test
+a guest cart started before the switch against the new app. Inspect Coolify for
+rolling update start, healthy replacement and completion. Require zero request
+failures, the expected release SHA, unchanged Medusa, worker and CMS container
+IDs and no Compose deployment queued. Confirm agent-hub's full audit afterward.
+
+If requests fail, stop further automatic storefront releases, route traffic
+back to the known healthy revision, restore the saved watches and eval target,
+and recheck the same paths. Preserve logs. Leave databases and volumes alone.
 
 ## Longer-Term Split
 

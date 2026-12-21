@@ -1,0 +1,10 @@
+apps/storefront-v3/**
+packages/**
+patches/**
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+turbo.json
+.dockerignore
+.node-version
+.nvmrc

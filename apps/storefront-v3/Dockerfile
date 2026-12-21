@@ -88,7 +88,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/storefront-v3/.next/static .
 COPY --from=builder --chown=nextjs:nodejs /app/apps/storefront-v3/.next/server/instrumentation.js* ./apps/storefront-v3/.next/server/
 COPY --from=builder --chown=nextjs:nodejs /app/apps/storefront-v3/.next/server/chunks ./apps/storefront-v3/.next/server/chunks
 
+COPY apps/storefront-v3/scripts/healthcheck.mjs ./healthcheck.mjs
 USER nextjs
 EXPOSE 3000
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 CMD ["node", "healthcheck.mjs"]
 
 CMD ["node", "apps/storefront-v3/server.js"]

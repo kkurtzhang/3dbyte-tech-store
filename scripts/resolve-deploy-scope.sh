@@ -35,7 +35,7 @@ map_file_to_scope() {
     apps/cms/* | docker/cms/*)
       echo "cms"
       ;;
-    .github/* | docs/* | deploy/* | README.md | AGENTS.md | CLAUDE.md | PROJECT.md)
+    tests/* | .github/* | docs/* | deploy/* | README.md | AGENTS.md | CLAUDE.md | PROJECT.md)
       echo "none"
       ;;
     package.json | pnpm-lock.yaml | pnpm-workspace.yaml | turbo.json | .dockerignore | .node-version | .nvmrc | docker-compose.yml | docker/postgres/* | packages/*)
@@ -47,7 +47,7 @@ map_file_to_scope() {
   esac
 }
 
-changed_files="$(git diff --name-only "$base_ref" "$head_ref")"
+changed_files="$(git diff --no-renames --name-only "$base_ref" "$head_ref")"
 
 if [ -z "$changed_files" ]; then
   echo "none"

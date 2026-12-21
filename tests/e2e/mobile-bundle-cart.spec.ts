@@ -36,6 +36,29 @@ test.describe("Mobile bundle purchase controls", () => {
     await expect(page.getByRole("dialog")).toContainText(/cart/i)
   })
 
+  test("scrolled mobile header hides the text beneath its icons", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/bundles/${handle}`)
+    const add = page.getByRole("button", { name: /add bundle to cart/i })
+    await add.scrollIntoViewIfNeeded()
+    await page.evaluate(() => window.scrollTo(0, 200))
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY))
+      .toBeGreaterThan(0)
+    const header = page.locator("header")
+    await expect(header).toBeInViewport()
+    // Use the browser's colour parser so this works for both light and dark themes.
+    const alpha = await header.evaluate((element) => {
+      const context = document.createElement("canvas").getContext("2d")!
+      context.fillStyle = getComputedStyle(element).backgroundColor
+      context.fillRect(0, 0, 1, 1)
+      return context.getImageData(0, 0, 1, 1).data[3]
+    })
+    expect(alpha).toBe(255)
+  })
+
   for (const [route, width] of [
     ["bundles", 390],
     ["products", 430],

@@ -54,6 +54,8 @@ if grep -Fq 'storefront-v3 exec tsc --noEmit' "$workflow"; then
 fi
 
 required_commands=(
+  'pnpm exec playwright test --config tests/mobile-cart.config.ts'
+  'bash .github/scripts/__tests__/resolve-deploy-scope.test.sh'
   'pnpm --filter=@3dbyte-tech-store/storefront-v3 lint'
   'pnpm --filter=@3dbyte-tech-store/storefront-v3 test:ci'
   'pnpm --filter=@3dbyte-tech-store/storefront-v3 build'
