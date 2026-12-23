@@ -3,6 +3,11 @@ loadEnv("test", process.cwd());
 
 module.exports = {
   watchman: false,
+  // SWC must handle both react-email’s dynamic import and html-to-text’s
+  // CommonJS require of ESM-only DOM utilities in the same Jest runtime.
+  transformIgnorePatterns: [
+    "/node_modules/(?!\\.pnpm/|(?:@react-email/render|domutils|domhandler|domelementtype|dom-serializer|entities)/)",
+  ],
   transform: {
     "^.+\\.[jt]sx?$": [
       "@swc/jest",

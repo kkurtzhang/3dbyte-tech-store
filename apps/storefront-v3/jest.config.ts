@@ -38,9 +38,6 @@ const customJestConfig = {
     "!src/app/**/not-found.tsx",
   ],
   testPathIgnorePatterns: ["<rootDir>/node_modules/", "<rootDir>/.next/"],
-  transformIgnorePatterns: [
-    "/node_modules/(?!(@medusajs|meilisearch|lucide-react)/)",
-  ],
 } satisfies Config
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async

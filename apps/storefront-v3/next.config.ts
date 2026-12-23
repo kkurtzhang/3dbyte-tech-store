@@ -50,6 +50,10 @@ const nextConfig: NextConfig = {
   },
   pageExtensions: ["js", "jsx", "mdx", "ts", "tsx"],
   transpilePackages: [
+    // next/jest uses this list to transform the ESM-only DOM parser dependencies.
+    ...(process.env.NODE_ENV === "test"
+      ? ["domutils", "domhandler", "domelementtype", "dom-serializer", "entities"]
+      : []),
     "@3dbyte-tech-store/observability",
     "@3dbyte-tech-store/shared-types",
     "@3dbyte-tech-store/shared-utils",
