@@ -3,11 +3,6 @@ loadEnv("test", process.cwd());
 
 module.exports = {
   watchman: false,
-  // SWC must handle both react-email’s dynamic import and html-to-text’s
-  // CommonJS require of ESM-only DOM utilities in the same Jest runtime.
-  transformIgnorePatterns: [
-    "/node_modules/(?!\\.pnpm/|(?:@react-email/render|domutils|domhandler|domelementtype|dom-serializer|entities)/)",
-  ],
   transform: {
     "^.+\\.[jt]sx?$": [
       "@swc/jest",
@@ -27,7 +22,10 @@ module.exports = {
   moduleNameMapper: { "^(\\.{1,2}/.*)\\.js$": "$1" },
   moduleFileExtensions: ["js", "jsx", "ts", "tsx", "json"],
   modulePathIgnorePatterns: ["dist/", "<rootDir>/.medusa/"],
-  setupFiles: ["./integration-tests/setup.js"],
+  setupFiles: [
+    "./integration-tests/load-domutils.cjs",
+    "./integration-tests/setup.js",
+  ],
 };
 
 if (process.env.TEST_TYPE === "integration:http") {
