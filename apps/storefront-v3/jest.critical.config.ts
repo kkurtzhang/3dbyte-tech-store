@@ -51,9 +51,6 @@ const criticalJestConfig = {
     },
   },
   testPathIgnorePatterns: ["<rootDir>/node_modules/", "<rootDir>/.next/"],
-  transformIgnorePatterns: [
-    "/node_modules/(?!(@medusajs|meilisearch|lucide-react)/)",
-  ],
 } satisfies Config
 
 export default createJestConfig(criticalJestConfig)

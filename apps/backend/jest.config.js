@@ -22,7 +22,10 @@ module.exports = {
   moduleNameMapper: { "^(\\.{1,2}/.*)\\.js$": "$1" },
   moduleFileExtensions: ["js", "jsx", "ts", "tsx", "json"],
   modulePathIgnorePatterns: ["dist/", "<rootDir>/.medusa/"],
-  setupFiles: ["./integration-tests/setup.js"],
+  setupFiles: [
+    "./integration-tests/load-domutils.cjs",
+    "./integration-tests/setup.js",
+  ],
 };
 
 if (process.env.TEST_TYPE === "integration:http") {

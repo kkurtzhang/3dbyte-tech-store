@@ -331,3 +331,23 @@ test("compression preserves ordinary gzip output and no-transform behavior", asy
     assert.equal(head.headers["content-encoding"], undefined)
   })
 })
+
+test("Medusa telemetry, email rendering and Strapi error formatting still work after the dependency update", () => {
+  const telemetry = require(lockedConsumer("apps/backend", [
+    "@medusajs/cli", "@medusajs/telemetry", "axios",
+  ]))
+  assert.equal(telemetry.getUri({
+    baseURL: "https://example.invalid", url: "/events", params: { n: 1 },
+  }), "https://example.invalid/events?n=1")
+
+  const email = require(lockedConsumer("apps/backend", ["@react-email/render", "html-to-text"]))
+  assert.equal(email.convert("<p>Shipping <b>confirmation</b></p>"), "Shipping confirmation")
+
+  const renderer = ["@strapi/strapi", "html-webpack-plugin", "pretty-error", "renderkid"]
+  const { parseDocument, DomUtils } = require(lockedConsumer("apps/cms", [...renderer, "htmlparser2"]))
+  const css = require(lockedConsumer("apps/cms", [...renderer, "css-select"]))
+  const doc = parseDocument("<section><span>Error</span><div><span>More</span></div></section>")
+  const matches = css.selectAll("section span", doc.children)
+  assert.deepEqual(matches.map(node => DomUtils.textContent(node)), ["Error", "More"])
+  assert.equal(css.is(matches[0], css.compile("section > span")), true)
+})
