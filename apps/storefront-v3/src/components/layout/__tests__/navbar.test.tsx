@@ -82,7 +82,10 @@ describe("Navbar", () => {
     ).toBeInTheDocument()
     expect(screen.queryByText("The Lab")).not.toBeInTheDocument()
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /sign in/i })).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: /sign in/i })).toHaveAttribute(
+        "aria-label",
+        "Sign In"
+      )
     })
   })
 
@@ -126,6 +129,7 @@ describe("Navbar", () => {
 
     const accountButton = await screen.findByRole("button", { name: /kurt/i })
 
+    expect(accountButton.getAttribute("aria-label")).toMatch(/kurt/i)
     expect(accountButton).toHaveAttribute("aria-haspopup", "menu")
     expect(screen.queryByRole("button", { name: /sign out/i })).not.toBeInTheDocument()
 

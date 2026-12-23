@@ -19,7 +19,9 @@ describe("PaymentMethodSupport", () => {
     render(<PaymentMethodSupport />)
 
     expect(screen.getByText(/secure payments/i)).toBeInTheDocument()
-    expect(screen.getAllByLabelText(/stripe/i).length).toBeGreaterThan(0)
+    for (const name of ["Stripe", "Visa", "Mastercard", "American Express", "Apple Pay", "Google Pay"]) {
+      expect(screen.getByRole("img", { name })).toBeInTheDocument()
+    }
     expect(screen.getAllByLabelText(/visa/i).length).toBeGreaterThan(0)
     expect(screen.getAllByLabelText(/mastercard/i).length).toBeGreaterThan(0)
     expect(screen.getAllByLabelText(/american express/i).length).toBeGreaterThan(0)

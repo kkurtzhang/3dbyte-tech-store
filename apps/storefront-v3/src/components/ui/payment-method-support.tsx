@@ -49,6 +49,7 @@ export function PaymentMethodSupport({
           {paymentMethods.map(({ label: methodLabel, Icon }) => (
             <span
               key={methodLabel}
+              role="img"
               aria-label={methodLabel}
               title={methodLabel}
               className={cn(

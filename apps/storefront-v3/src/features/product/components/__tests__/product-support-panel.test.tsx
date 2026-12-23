@@ -17,7 +17,7 @@ describe("ProductSupportPanel", () => {
   it("renders shipping, returns, and support help links", () => {
     render(<ProductSupportPanel />)
 
-    expect(screen.getByText("Before You Order")).toBeInTheDocument()
+    expect(screen.getByText("Before You Order")).toHaveClass("text-primary")
     expect(screen.getByText("Delivery, Returns, and Compatibility Help")).toBeInTheDocument()
 
     // Check shipping link

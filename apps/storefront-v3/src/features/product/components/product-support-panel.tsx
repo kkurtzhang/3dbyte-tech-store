@@ -26,7 +26,7 @@ export function ProductSupportPanel() {
   return (
     <div className="rounded-sm border border-border bg-muted/20 p-4 md:p-5">
       <div className="mb-4">
-        <p className="text-xs font-mono uppercase tracking-[0.18em] text-cyan-500">
+        <p className="text-xs font-mono uppercase tracking-[0.18em] text-primary">
           Before You Order
         </p>
         <h3 className="mt-2 text-base font-semibold text-foreground">

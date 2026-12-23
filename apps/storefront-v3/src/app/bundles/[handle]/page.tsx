@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import { Suspense } from "react"
 import { ProductTemplate } from "@/features/product/templates/product-template"
 import { loadProductPageData } from "@/features/product/lib/load-product-page-data"
-import { getBundleLink } from "@/lib/medusa/bundles"
+import { getBundleLink, getProductPath } from "@/lib/medusa/bundles"
 import { getProductByHandle } from "@/lib/medusa/products"
 import { getPricingContext } from "@/lib/medusa/regions.server"
 
@@ -23,12 +23,17 @@ export async function generateMetadata({
     }
   }
 
+  const description =
+    product.description?.trim() ||
+    `View ${product.title} bundle details at 3D Byte Tech Store.`
+
   return {
     title: `${product.title} Bundle`,
-    description: product.description,
+    alternates: { canonical: getProductPath(handle, true) },
+    description,
     openGraph: {
       title: `${product.title} Bundle`,
-      description: product.description || undefined,
+      description,
       images: product.thumbnail ? [product.thumbnail] : [],
     },
   }

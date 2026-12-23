@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 
 import { generateMetadata } from "../page"
+import { generateMetadata as bundleMetadata } from "../../../bundles/[handle]/page"
 import { getProductByHandle } from "@/lib/medusa/products"
 
 jest.mock("@/lib/medusa/products", () => ({
@@ -27,6 +28,21 @@ jest.mock("@/lib/medusa/regions.server", () => ({
 }))
 
 describe("product detail route config", () => {
+  it("uses the detail route and falls back to the title for missing copy", async () => {
+    ;(getProductByHandle as jest.Mock).mockResolvedValue({
+      title: "RC Essential",
+      description: "  ",
+      bundle: { id: "bundle_1" },
+    })
+    const params = Promise.resolve({ handle: "rc-essential" })
+    const product = await generateMetadata({ params })
+    const bundle = await bundleMetadata({ params })
+    expect(product.alternates?.canonical).toBe("/products/rc-essential")
+    expect(bundle.alternates?.canonical).toBe("/bundles/rc-essential")
+    expect(product.description).toContain("RC Essential")
+    expect(bundle.description).toContain("RC Essential")
+  })
+
   it("stays dynamic because pricing reads region cookies", () => {
     const source = readFileSync(path.resolve(__dirname, "../page.tsx"), "utf8")
 
@@ -47,6 +63,7 @@ describe("product detail route config", () => {
     ).resolves.toEqual(
       expect.objectContaining({
         title: "Polymaker PETG Black 1kg",
+        description: "Tough PETG filament",
       })
     )
   })
