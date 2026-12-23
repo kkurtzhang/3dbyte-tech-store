@@ -3,6 +3,7 @@ import { getProductByHandle, getProductHandles } from "@/lib/medusa/products"
 import { ProductTemplate } from "@/features/product/templates/product-template"
 import { loadProductPageData } from "@/features/product/lib/load-product-page-data"
 import { Metadata } from "next"
+import { getProductPath } from "@/lib/medusa/bundles"
 import type { ProductSourceContext } from "@/features/product/lib/product-detail-content"
 import { getPricingContext } from "@/lib/medusa/regions.server"
 import { getFilamentBulkOffer, getFilamentMixCatalogue } from "@/lib/medusa/filament-bulk"
@@ -32,12 +33,17 @@ export async function generateMetadata({
     }
   }
 
+  const description =
+    product.description?.trim() ||
+    `View ${product.title} details at 3D Byte Tech Store.`
+
   return {
     title: product.title,
-    description: product.description,
+    alternates: { canonical: getProductPath(handle) },
+    description,
     openGraph: {
       title: product.title,
-      description: product.description || undefined,
+      description,
       images: product.thumbnail ? [product.thumbnail] : [],
     },
   }

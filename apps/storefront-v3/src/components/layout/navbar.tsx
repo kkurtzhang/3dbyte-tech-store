@@ -217,6 +217,7 @@ export function Navbar({ blogEnabled = false }: { blogEnabled?: boolean }) {
                   variant="ghost"
                   size="icon"
                   aria-expanded={accountMenuOpen}
+                  aria-label={accountLabel}
                   aria-haspopup="menu"
                   aria-controls="account-menu"
                   onClick={() => setAccountMenuOpen((current) => !current)}
@@ -299,6 +300,7 @@ export function Navbar({ blogEnabled = false }: { blogEnabled?: boolean }) {
               <Button
                 variant="ghost"
                 size="icon"
+                aria-label="Sign In"
                 onClick={() => setAuthOpen(true)}
                 className="sm:h-9 sm:w-auto sm:px-3"
               >
