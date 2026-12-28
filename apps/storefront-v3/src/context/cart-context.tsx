@@ -14,6 +14,7 @@ import {
   updateBundleInCart,
   type BundleCartSelection,
 } from "@/lib/medusa/cart"
+import { withinReadDeadline } from "@/lib/medusa/read-deadline"
 import { createShoppingCartAction } from "@/app/actions/cart"
 import { addFilamentMixAction } from "@/app/actions/filament-mix"
 import { getPricingContextAction } from "@/app/actions/regions"
@@ -26,6 +27,7 @@ const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 interface CartContextType {
   cart: MedusaCart | null
   isLoading: boolean
+  refreshFailed: boolean
   addFilamentMix: (items: { variant_id: string; quantity: number }[]) => Promise<void>
   addItem: (variantId: string, quantity: number) => Promise<void>
   addBundle: (
@@ -46,8 +48,19 @@ interface CartContextType {
 const CartContext = createContext<CartContextType | undefined>(undefined)
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [cart, setCart] = useState<MedusaCart | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [cart, setCartData] = useState<MedusaCart | null>(null)
+  const [isLoading, setIsLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(true)
+  const [refreshFailed, setRefreshFailed] = useState(false)
+  const readVersion = useRef(0)
+
+  // A clear or a newer successful mutation supersedes any in-flight read.
+  const setCart = (next: MedusaCart | null) => {
+    readVersion.current++
+    setCartData(next)
+    setRefreshFailed(false)
+    setRefreshing(false)
+  }
 
   const getCartId = (): string | null => {
     if (typeof window === "undefined") return null
@@ -67,6 +80,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }
 
   const refreshCart = async () => {
+    const version = ++readVersion.current
+    setRefreshing(true)
     try {
       const cartId = getCartId()
       if (!cartId) {
@@ -74,13 +89,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return
       }
 
-      const cartData = await getCart(cartId)
+      const cartData = await withinReadDeadline(getCart(cartId), 8000)
+      if (version !== readVersion.current) return
+      if (!cartData || cartData.id !== cartId) throw new Error("Invalid cart response")
       setCart(cartData)
-    } catch (error) {
-      console.error("Failed to refresh cart", error)
-      // A temporary read failure must not orphan a saved cart or start a replacement.
-    } finally {
-      setIsLoading(false)
+    } catch {
+      if (version !== readVersion.current) return
+      // Retain the ID and last snapshot, but prevent checkout on stale totals.
+      setRefreshFailed(true)
+      setRefreshing(false)
     }
   }
 
@@ -311,7 +328,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     <CartContext.Provider
       value={{
         cart,
-        isLoading,
+        isLoading: isLoading || refreshing,
+        refreshFailed,
         addItem,
         addFilamentMix,
         addBundle,

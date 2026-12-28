@@ -2,10 +2,9 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { Suspense } from "react"
 import { ProductTemplate } from "@/features/product/templates/product-template"
-import { loadProductPageData } from "@/features/product/lib/load-product-page-data"
+import { getDetailPricing, getDetailSummary, readDetail } from "@/features/product/lib/detail-availability"
+import { ProductUnavailable } from "@/features/product/components/product-unavailable"
 import { getBundleLink, getProductPath } from "@/lib/medusa/bundles"
-import { getProductByHandle } from "@/lib/medusa/products"
-import { getPricingContext } from "@/lib/medusa/regions.server"
 
 export const revalidate = 3600
 
@@ -15,9 +14,13 @@ export async function generateMetadata({
   params: Promise<{ handle: string }>
 }): Promise<Metadata> {
   const { handle } = await params
-  const product = await getProductByHandle(handle)
+  const summary = await getDetailSummary(handle)
+  if (summary.status === "unavailable") {
+    return { title: "Product details temporarily unavailable" }
+  }
+  const product = summary.status === "not_found" ? null : summary.product
 
-  if (!product || !getBundleLink(product)) {
+  if (!product || (summary.status === "live" && !getBundleLink(product))) {
     return {
       title: "Bundle Not Found",
     }
@@ -45,16 +48,21 @@ export default async function BundleProductPage({
   params: Promise<{ handle: string }>
 }) {
   const { handle } = await params
-  const pricing = await getPricingContext()
-  const pageData = await loadProductPageData(handle, pricing)
-
-  if (!pageData || pageData.status === "unavailable") {
-    notFound()
+  const pricing = await getDetailPricing()
+  if (!pricing) {
+    const summary = await getDetailSummary(handle)
+    if (summary.status === "not_found") notFound()
+    return <ProductUnavailable title={"product" in summary ? summary.product.title : undefined} />
   }
+  const pageData = await readDetail(handle, pricing)
 
-  if (!pageData.bundleLink || !pageData.bundleProduct) {
-    notFound()
+  if (!pageData) notFound()
+  if (pageData.status === "unavailable") return <ProductUnavailable />
+  if (pageData.status === "cached_read_only") {
+    return <ProductUnavailable title={pageData.product.title} />
   }
+  if (!pageData.bundleLink) notFound()
+  if (!pageData.bundleProduct) return <ProductUnavailable title={pageData.product.title} />
 
   return (
     <Suspense
@@ -70,7 +78,6 @@ export default async function BundleProductPage({
         variantImageUrls={pageData.variantImageUrls}
         bundleProduct={pageData.bundleProduct}
         availableInBundles={pageData.availableInBundles}
-        readOnly={pageData.status === "cached_read_only"}
       />
     </Suspense>
   )

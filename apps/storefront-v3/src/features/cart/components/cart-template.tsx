@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CartPageSkeleton } from "@/components/loading/storefront-page-skeletons";
 import { useCart } from "@/context/cart-context";
 import { useSavedItems } from "@/context/saved-items-context";
+import { CartUnavailable } from "./cart-unavailable";
 import { CartItem } from "./cart-item";
 import { CartNotices } from "./cart-notices";
 import { BundleCartGroup } from "./bundle-cart-group";
@@ -25,7 +26,7 @@ import {
 } from "@/components/ui/card";
 
 export function CartTemplate({ filamentOffer }: { filamentOffer?: FilamentBulkOffer | null } = {}) {
-  const { cart, isLoading } = useCart();
+  const { cart, isLoading, refreshFailed, refreshCart } = useCart();
   const { savedItems } = useSavedItems();
 
   const itemCount = useMemo(() => {
@@ -37,6 +38,10 @@ export function CartTemplate({ filamentOffer }: { filamentOffer?: FilamentBulkOf
 
   const price = resolveCartPriceBreakdown(cart, currencyCode, { beforeShipping: true });
   const cartDisplayGroups = useMemo(() => buildCartDisplayGroups(cart?.items), [cart?.items]);
+
+  if (refreshFailed) {
+    return <CartUnavailable loading={isLoading} retry={refreshCart} />;
+  }
 
   if (isLoading && !cart) {
     return <CartPageSkeleton />;

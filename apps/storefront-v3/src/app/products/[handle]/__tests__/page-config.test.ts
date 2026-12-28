@@ -3,10 +3,10 @@ import path from "node:path"
 
 import { generateMetadata } from "../page"
 import { generateMetadata as bundleMetadata } from "../../../bundles/[handle]/page"
-import { getProductByHandle } from "@/lib/medusa/products"
+import { getProductReadByHandle } from "@/lib/medusa/products"
 
 jest.mock("@/lib/medusa/products", () => ({
-  getProductByHandle: jest.fn(),
+  getProductReadByHandle: jest.fn(),
   getProductHandles: jest.fn(),
 }))
 
@@ -29,10 +29,13 @@ jest.mock("@/lib/medusa/regions.server", () => ({
 
 describe("product detail route config", () => {
   it("uses the detail route and falls back to the title for missing copy", async () => {
-    ;(getProductByHandle as jest.Mock).mockResolvedValue({
-      title: "RC Essential",
-      description: "  ",
-      bundle: { id: "bundle_1" },
+    ;(getProductReadByHandle as jest.Mock).mockResolvedValue({
+      status: "live",
+      product: {
+        title: "RC Essential",
+        description: "  ",
+        bundle: { id: "bundle_1" },
+      },
     })
     const params = Promise.resolve({ handle: "rc-essential" })
     const product = await generateMetadata({ params })
@@ -50,10 +53,13 @@ describe("product detail route config", () => {
   })
 
   it("does not bake the site name into product metadata titles", async () => {
-    ;(getProductByHandle as jest.Mock).mockResolvedValue({
-      title: "Polymaker PETG Black 1kg",
-      description: "Tough PETG filament",
-      thumbnail: "https://cdn.example.com/petg.jpg",
+    ;(getProductReadByHandle as jest.Mock).mockResolvedValue({
+      status: "live",
+      product: {
+        title: "Polymaker PETG Black 1kg",
+        description: "Tough PETG filament",
+        thumbnail: "https://cdn.example.com/petg.jpg",
+      },
     })
 
     await expect(

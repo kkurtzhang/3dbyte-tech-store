@@ -44,6 +44,7 @@ const items = parts.map((part) => ({
 }))
 const bundle = { id: kit.bundle.id, title: kit.title, product: kit, items }
 const carts = new Map()
+let unavailable = false
 
 createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://127.0.0.1")
@@ -59,6 +60,13 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(data))
   }
   if (req.method === "OPTIONS" || pathname === "/health") return reply({})
+  if (req.method === "POST" && ["/fixture/offline", "/fixture/online"].includes(pathname)) {
+    unavailable = pathname === "/fixture/offline"
+    return reply({ unavailable })
+  }
+  if (unavailable && pathname.startsWith("/store/")) {
+    return reply({ message: "Temporary outage" }, 503)
+  }
   if (pathname === "/store/regions") return reply({ regions: [region] })
   if (pathname === "/store/products")
     return reply({ products: [kit], count: 1 })

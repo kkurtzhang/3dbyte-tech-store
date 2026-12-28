@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation"
-import { getProductByHandle, getProductHandles } from "@/lib/medusa/products"
+import { getProductHandles } from "@/lib/medusa/products"
 import { ProductTemplate } from "@/features/product/templates/product-template"
-import { loadProductPageData } from "@/features/product/lib/load-product-page-data"
+import { getDetailPricing, getDetailSummary, readDetail } from "@/features/product/lib/detail-availability"
+import { readOptionalOffer } from "@/lib/medusa/read-deadline"
+import { ProductUnavailable } from "@/features/product/components/product-unavailable"
 import { Metadata } from "next"
 import { getProductPath } from "@/lib/medusa/bundles"
 import type { ProductSourceContext } from "@/features/product/lib/product-detail-content"
-import { getPricingContext } from "@/lib/medusa/regions.server"
 import { getFilamentBulkOffer, getFilamentMixCatalogue } from "@/lib/medusa/filament-bulk"
 
 // Revalidate every hour
@@ -25,7 +26,11 @@ export async function generateMetadata({
   params: Promise<{ handle: string }>
 }): Promise<Metadata> {
   const { handle } = await params
-  const product = await getProductByHandle(handle)
+  const summary = await getDetailSummary(handle)
+  if (summary.status === "unavailable") {
+    return { title: "Product details temporarily unavailable" }
+  }
+  const product = summary.status === "not_found" ? null : summary.product
 
   if (!product) {
     return {
@@ -58,11 +63,16 @@ export default async function ProductPage({
 }) {
   const { handle } = await params
   const { from, fromLabel } = await searchParams
-  const pricing = await getPricingContext()
+  const pricing = await getDetailPricing()
+  if (!pricing) {
+    const summary = await getDetailSummary(handle)
+    if (summary.status === "not_found") notFound()
+    return <ProductUnavailable title={"product" in summary ? summary.product.title : undefined} />
+  }
   const [pageData, offer] = await Promise.all([
-    loadProductPageData(handle, pricing),
+    readDetail(handle, pricing),
     pricing.currency_code === "aud" && pricing.country_code === "au"
-      ? getFilamentBulkOffer()
+      ? readOptionalOffer(getFilamentBulkOffer())
       : Promise.resolve(null),
   ])
 
@@ -70,15 +80,9 @@ export default async function ProductPage({
     notFound()
   }
 
-  if (pageData.status === "unavailable") {
-    return (
-      <main className="container py-20 text-center">
-        <h1 className="text-2xl font-semibold">Product catalogue temporarily unavailable</h1>
-        <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
-          We could not load live or cached product information. Please try again shortly.
-        </p>
-      </main>
-    )
+  if (pageData.status === "unavailable") return <ProductUnavailable />
+  if (pageData.bundleLink && !pageData.bundleProduct) {
+    return <ProductUnavailable title={pageData.product.title} />
   }
 
   const sourceContext: ProductSourceContext | null =
@@ -91,7 +95,7 @@ export default async function ProductPage({
 
   const filamentCatalogue = pageData.status === "live" && !pageData.bundleProduct &&
     offer?.product_ids.includes(pageData.product.id)
-    ? await getFilamentMixCatalogue(pricing, offer)
+    ? await readOptionalOffer(getFilamentMixCatalogue(pricing, offer))
     : null
 
   return (

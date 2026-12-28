@@ -115,4 +115,42 @@ test.describe("Mobile bundle purchase controls", () => {
       await expect(page.getByText("Proceed to Checkout")).toBeVisible()
     })
   }
+  if (handle === "ci-cart-bundle") {
+    test("Medusa restart preserves the guest cart and detail page", async ({ page, request }) => {
+      const fixture = "http://127.0.0.1:9418/fixture/"
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto(`/bundles/${handle}`)
+      const title = await page.locator("main h1").first().innerText()
+      const add = page.getByRole("button", { name: /add bundle to cart/i })
+      await expect(add).toBeEnabled()
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
+      await add.tap()
+      await expect(page.getByRole("button", { name: /open cart, 1 item/i })).toBeVisible()
+      const cartId = () => page.evaluate(() => localStorage.getItem("_medusa_cart_id"))
+      const original = await cartId()
+      expect(original).toBeTruthy()
+      try {
+        expect((await request.post(fixture + "offline")).ok()).toBe(true)
+        for (const path of ["bundles", "products"]) {
+          const response = await page.goto(`/${path}/${handle}`)
+          expect(response?.status()).toBe(200)
+          await expect(page.getByText(/temporarily unavailable/i).first()).toBeVisible()
+          await expect(add).toHaveCount(0)
+        }
+        await page.goto("/cart")
+        await expect(page.getByText("We couldn’t load your cart")).toBeVisible()
+        await expect(page.getByText("Your cart is empty")).toHaveCount(0)
+        await expect(page.getByText("Proceed to Checkout")).toHaveCount(0)
+        expect(await cartId()).toBe(original)
+      } finally {
+        expect((await request.post(fixture + "online")).ok()).toBe(true)
+      }
+      await page.getByRole("button", { name: "Try again" }).tap()
+      await expect(page.locator("main")).toContainText(title)
+      await expect(page.getByText("Proceed to Checkout")).toBeVisible()
+      expect(await cartId()).toBe(original)
+      await page.goto(`/bundles/${handle}`)
+      await expect(add).toBeEnabled()
+    })
+  }
 })
