@@ -320,4 +320,14 @@ describe("CartSheet", () => {
 
     expect(screen.queryByText("Proceed to Checkout")).not.toBeInTheDocument()
   })
+  it("offers a retry without showing empty or stale checkout controls", () => {
+    const refreshCart = jest.fn()
+    mockUseCart.mockReturnValue({ cart: null, isLoading: false, refreshFailed: true, refreshCart })
+    render(<CartSheet />)
+    openCartSheet()
+    expect(screen.queryByText("Your cart is empty")).not.toBeInTheDocument()
+    expect(screen.queryByText("Proceed to Checkout")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    expect(refreshCart).toHaveBeenCalledTimes(1)
+  })
 })

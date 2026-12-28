@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 
 import { CartTemplate } from "../cart-template"
 
@@ -16,12 +16,8 @@ jest.mock("lucide-react", () =>
   ),
 )
 
-jest.mock("@/context/cart-context", () => ({
-  useCart: () => ({
-    cart: null,
-    isLoading: true,
-  }),
-}))
+const mockUseCart = jest.fn().mockReturnValue({ cart: null, isLoading: true })
+jest.mock("@/context/cart-context", () => ({ useCart: () => mockUseCart() }))
 
 jest.mock("@/context/saved-items-context", () => ({
   useSavedItems: () => ({
@@ -54,5 +50,14 @@ describe("CartTemplate loading state", () => {
     ).toBeInTheDocument()
     expect(screen.getByTestId("cart-page-skeleton")).toBeInTheDocument()
     expect(screen.queryByText("Loading cart...")).not.toBeInTheDocument()
+  })
+  it("offers a retry without showing empty or stale checkout controls", () => {
+    const refreshCart = jest.fn()
+    mockUseCart.mockReturnValueOnce({ cart: null, isLoading: false, refreshFailed: true, refreshCart })
+    render(<CartTemplate />)
+    expect(screen.queryByText("Your cart is empty")).not.toBeInTheDocument()
+    expect(screen.queryByText("Proceed to Checkout")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    expect(refreshCart).toHaveBeenCalledTimes(1)
   })
 })

@@ -17,13 +17,14 @@ import { Separator } from "@/components/ui/separator"
 import { useCart } from "@/context/cart-context"
 import { FilamentCartOffer } from "@/features/filament/components/filament-cart-offer"
 import { getCompactCartNoticeLines } from "./cart-notices"
+import { CartUnavailable } from "./cart-unavailable"
 import { CartItem } from "./cart-item"
 import { BundleCartGroup } from "./bundle-cart-group"
 import { buildCartDisplayGroups, getCartDisplayItemCount } from "../lib/bundle-groups"
 import { resolveCartPriceBreakdown } from "../lib/cart-totals"
 
 export function CartSheet() {
-  const { cart, isLoading } = useCart()
+  const { cart, isLoading, refreshFailed, refreshCart } = useCart()
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const cartDisplayGroups = useMemo(() => buildCartDisplayGroups(cart?.items), [cart?.items])
@@ -74,91 +75,97 @@ export function CartSheet() {
       <SheetContent className="flex w-full flex-col pr-0 sm:max-w-md">
         <SheetHeader className="px-1">
           <SheetTitle className="font-mono uppercase tracking-wider">
-            Cart ({itemCount})
+            {refreshFailed ? "Cart" : `Cart (${itemCount})`}
           </SheetTitle>
         </SheetHeader>
 
         <Separator className="my-4" />
 
-        <div className="flex-1 overflow-y-auto pr-6">
-          {cart && (cart.items?.length ?? 0) > 0 && <FilamentCartOffer cart={cart} enabled={open} />}
-          {isLoading && !cart ? (
-             <div className="flex h-full items-center justify-center text-sm text-muted-foreground font-mono">
-                Loading cart...
-             </div>
-          ) : !cart || cart.items?.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center space-y-2">
-              <ShoppingCart className="h-12 w-12 text-muted-foreground/50" />
-              <p className="text-sm font-medium text-muted-foreground">Your cart is empty</p>
-              <p className="text-xs text-muted-foreground text-center max-w-[200px]">
-                Add products to your cart to get started.
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col divide-y">
-              {cartDisplayGroups.map((group) =>
-                group.type === "bundle" ? (
-                  <div key={group.bundleId} className="py-3">
-                    <BundleCartGroup group={group} currencyCode={currencyCode} />
-                  </div>
-                ) : (
-                  <CartItem key={group.item.id} item={group.item} currencyCode={currencyCode} />
-                )
+        {refreshFailed ? (
+          <CartUnavailable loading={isLoading} retry={refreshCart} />
+        ) : (
+          <>
+            <div className="flex-1 overflow-y-auto pr-6">
+              {cart && (cart.items?.length ?? 0) > 0 && <FilamentCartOffer cart={cart} enabled={open} />}
+              {isLoading && !cart ? (
+                 <div className="flex h-full items-center justify-center text-sm text-muted-foreground font-mono">
+                    Loading cart...
+                 </div>
+              ) : !cart || cart.items?.length === 0 ? (
+                <div className="flex h-full flex-col items-center justify-center space-y-2">
+                  <ShoppingCart className="h-12 w-12 text-muted-foreground/50" />
+                  <p className="text-sm font-medium text-muted-foreground">Your cart is empty</p>
+                  <p className="text-xs text-muted-foreground text-center max-w-[200px]">
+                    Add products to your cart to get started.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col divide-y">
+                  {cartDisplayGroups.map((group) =>
+                    group.type === "bundle" ? (
+                      <div key={group.bundleId} className="py-3">
+                        <BundleCartGroup group={group} currencyCode={currencyCode} />
+                      </div>
+                    ) : (
+                      <CartItem key={group.item.id} item={group.item} currencyCode={currencyCode} />
+                    )
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
 
-        <div className="space-y-4 pr-6 pt-4">
-          <Separator />
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">Subtotal</span>
-              <span className="font-mono font-bold">
-                 {formatPrice(price.subtotal, currencyCode)}
-              </span>
+            <div className="space-y-4 pr-6 pt-4">
+              <Separator />
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">Subtotal</span>
+                  <span className="font-mono font-bold">
+                     {formatPrice(price.subtotal, currencyCode)}
+                  </span>
+                </div>
+                {price.discountRows.map(({ key, label, amount }) => (
+                  <div key={key} className="flex items-center justify-between gap-2 text-sm font-medium text-primary">
+                    <span>{label}</span>
+                    <span className="font-mono">{formatPrice(-amount, currencyCode)}</span>
+                  </div>
+                ))}
+                {price.creditTotal > 0 ? (
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span>Store credit</span>
+                    <span className="font-mono">{formatPrice(-price.creditTotal, currencyCode)}</span>
+                  </div>
+                ) : null}
+                {price.discountRows.length > 0 || price.creditTotal > 0 ? (
+                  <div className="flex items-center justify-between gap-2 text-sm font-semibold">
+                    <span>Total before shipping</span>
+                    <span className="font-mono">{formatPrice(price.total, currencyCode)}</span>
+                  </div>
+                ) : null}
+                {compactNoticeLines.map((line) => (
+                  <p key={line} className="text-xs text-muted-foreground">
+                    {line}
+                  </p>
+                ))}
+                <p className="text-xs text-muted-foreground">
+                   Taxes and shipping calculated at checkout.
+                </p>
+              </div>
+              <SheetFooter>
+                 <Button
+                    className="w-full font-mono uppercase tracking-widest"
+                    size="lg"
+                    asChild
+                    disabled={!cart || cart.items?.length === 0}
+                    onClick={() => setOpen(false)}
+                  >
+                   <Link href="/checkout">
+                    Proceed to Checkout
+                   </Link>
+                 </Button>
+              </SheetFooter>
             </div>
-            {price.discountRows.map(({ key, label, amount }) => (
-              <div key={key} className="flex items-center justify-between gap-2 text-sm font-medium text-primary">
-                <span>{label}</span>
-                <span className="font-mono">{formatPrice(-amount, currencyCode)}</span>
-              </div>
-            ))}
-            {price.creditTotal > 0 ? (
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <span>Store credit</span>
-                <span className="font-mono">{formatPrice(-price.creditTotal, currencyCode)}</span>
-              </div>
-            ) : null}
-            {price.discountRows.length > 0 || price.creditTotal > 0 ? (
-              <div className="flex items-center justify-between gap-2 text-sm font-semibold">
-                <span>Total before shipping</span>
-                <span className="font-mono">{formatPrice(price.total, currencyCode)}</span>
-              </div>
-            ) : null}
-            {compactNoticeLines.map((line) => (
-              <p key={line} className="text-xs text-muted-foreground">
-                {line}
-              </p>
-            ))}
-            <p className="text-xs text-muted-foreground">
-               Taxes and shipping calculated at checkout.
-            </p>
-          </div>
-          <SheetFooter>
-             <Button
-                className="w-full font-mono uppercase tracking-widest"
-                size="lg"
-                asChild
-                disabled={!cart || cart.items?.length === 0}
-                onClick={() => setOpen(false)}
-              >
-               <Link href="/checkout">
-                Proceed to Checkout
-               </Link>
-             </Button>
-          </SheetFooter>
-        </div>
+          </>
+        )}
       </SheetContent>
     </Sheet>
   )

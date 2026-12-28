@@ -93,6 +93,58 @@ describe("CartProvider", () => {
   })
 
   describe("initialization", () => {
+    it("keeps the original cart through a 503 and retries only the read", async () => {
+      localStorageMock.setItem("_medusa_cart_id", "cart_123")
+      const read = cartApi.getCart as jest.Mock
+      read.mockRejectedValueOnce(Object.assign(new Error("Unavailable"), { status: 503 }))
+        .mockResolvedValueOnce(createMockCart())
+      const { result } = renderHook(() => useCart(), { wrapper: CartProvider })
+      await waitFor(() => expect(result.current.isLoading).toBe(false))
+      expect(result.current.refreshFailed).toBe(true)
+      expect(localStorageMock.getItem("_medusa_cart_id")).toBe("cart_123")
+      await act(() => result.current.refreshCart())
+      expect(result.current.cart?.id).toBe("cart_123")
+      expect(result.current.refreshFailed).toBe(false)
+      expect(read.mock.calls).toEqual([["cart_123"], ["cart_123"]])
+      expect(createShoppingCartAction).not.toHaveBeenCalled()
+    })
+
+    it("stops waiting on a stalled refresh without replacing the last cart", async () => {
+      localStorageMock.setItem("_medusa_cart_id", "cart_123")
+      const read = cartApi.getCart as jest.Mock
+      const saved = createMockCart()
+      read.mockResolvedValueOnce(saved).mockReturnValueOnce(new Promise(() => {}))
+      const { result } = renderHook(() => useCart(), { wrapper: CartProvider })
+      await waitFor(() => expect(result.current.cart).toBe(saved))
+      jest.useFakeTimers()
+      try {
+        await act(async () => {
+          const refresh = result.current.refreshCart()
+          await jest.advanceTimersByTimeAsync(8000)
+          await refresh
+        })
+        expect(result.current.isLoading).toBe(false)
+        expect(result.current.refreshFailed).toBe(true)
+        expect(result.current.cart).toBe(saved)
+        expect(read).toHaveBeenCalledTimes(2)
+        expect(createShoppingCartAction).not.toHaveBeenCalled()
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    it("ignores a stale read that completes after checkout clears the cart", async () => {
+      localStorageMock.setItem("_medusa_cart_id", "cart_123")
+      let resolve!: (cart: StoreCart) => void
+      const pending = new Promise<StoreCart>((done) => { resolve = done })
+      ;(cartApi.getCart as jest.Mock).mockReturnValueOnce(pending)
+      const { result } = renderHook(() => useCart(), { wrapper: CartProvider })
+      act(() => result.current.clearCart())
+      await act(async () => { resolve(createMockCart()); await pending })
+      expect(result.current.cart).toBeNull()
+      expect(result.current.refreshFailed).toBe(false)
+    })
+
     it("starts in loading state", () => {
       ;(cartApi.getCart as jest.Mock).mockResolvedValue(createMockCart())
 
